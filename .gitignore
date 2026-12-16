@@ -1,0 +1,7 @@
+overleaf/
+runs/**/*.pt
+runs/**/adapter*/
+__pycache__/
+*.pyc
+logs/
+.venv-analysis/
