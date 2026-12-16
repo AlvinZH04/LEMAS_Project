@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -169,16 +170,17 @@ def policy_probs(pol, own, oth, rng, presentation=None, style="int100", bs=256, 
     With antithetic=True there are two prompts per game (see build_items)."""
     torch = pol.torch
     texts, l0, l1 = build_items(own, oth, rng, presentation, style, antithetic)
-    ps, lms = [], []
+    ps, lms, mgs = [], [], []
     for k in range(0, len(texts), bs):
         la, lb, lm = pol.letter_logits(texts[k:k + bs], l0[k:k + bs], l1[k:k + bs], grad=grad)
         ps.append(torch.sigmoid(la - lb))
         lms.append(lm)
+        mgs.append(la - lb)
     p = torch.cat(ps)
     lm = torch.cat(lms)
     m = float(lm.detach().exp().mean())
     if return_logmass:
-        return p, m, lm
+        return p, m, lm, torch.cat(mgs)
     return p, m
 
 
@@ -278,6 +280,7 @@ def train(a):
     pol = Policy(a.model, adapter=a.init_adapter, lora_r=a.lora_r)
     params = [p for p in pol.model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda t: lr_factor(t, a))
     log = []
     t0 = time.time()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -291,15 +294,17 @@ def train(a):
             pol.model.train()
         if step == a.steps:
             break
+        if step > 0:
+            sched.step()
         U1, U2 = sample_games(a.cond, a.batch, rng)
         (o1, x1), (o2, x2) = views_for(U1, U2)
         U1t = torch.tensor(U1, dtype=torch.float32, device=pol.device)
         U2t = torch.tensor(U2, dtype=torch.float32, device=pol.device)
         if a.signal == "exact":
             nb = 2 * a.batch if a.antithetic else a.batch
-            pp, _, lm1 = policy_probs(pol, o1, x1, rng, None, a.style, nb, grad=True, return_logmass=True,
+            pp, _, lm1, mg1 = policy_probs(pol, o1, x1, rng, None, a.style, nb, grad=True, return_logmass=True,
                                       antithetic=a.antithetic)
-            qq, _, lm2 = policy_probs(pol, o2, x2, rng, None, a.style, nb, grad=True, return_logmass=True,
+            qq, _, lm2, mg2 = policy_probs(pol, o2, x2, rng, None, a.style, nb, grad=True, return_logmass=True,
                                       antithetic=a.antithetic)
             if a.antithetic:  # each presentation is a policy sample of the same game; partner = pair mean
                 Ur1, Ur2 = U1t.repeat_interleave(2, 0), U2t.repeat_interleave(2, 0)
@@ -314,6 +319,8 @@ def train(a):
             ent = binary_entropy(torch, p) + binary_entropy(torch, q)
             loss = (-(E1 + E2).mean() - a.entropy * ent.mean()
                     - a.mass_coef * (lm1.mean() + lm2.mean()))
+            if a.margin_coef > 0:
+                loss = loss + a.margin_coef * margin_penalty(torch, torch.cat([mg1, mg2]), a.margin_cap)
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -326,9 +333,10 @@ def train(a):
 
             def probs(grad):
                 la, lb, lma = pol.letter_logits(texts1, a10, a11, grad=grad)
-                pa = torch.sigmoid(la - lb)
+                pa, ma = torch.sigmoid(la - lb), la - lb
                 la, lb, lmb = pol.letter_logits(texts2, b10, b11, grad=grad)
-                pb = torch.sigmoid(la - lb)
+                pb, mb = torch.sigmoid(la - lb), la - lb
+                probs.margins = torch.cat([ma, mb])
                 return pa, pb, lma.mean() + lmb.mean()
 
             with torch.no_grad():
@@ -354,6 +362,8 @@ def train(a):
                     s2 = ratio.clamp(1 - a.clip, 1 + a.clip) * adv
                     loss = loss - torch.min(s1, s2).mean()
                 loss = loss - a.entropy * (binary_entropy(torch, p) + binary_entropy(torch, q)).mean() - a.mass_coef * lmass
+                if a.margin_coef > 0:
+                    loss = loss + a.margin_coef * margin_penalty(torch, probs.margins, a.margin_cap)
                 opt.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -368,6 +378,23 @@ def train(a):
     with open(a.out + ".json", "w") as f:
         json.dump(meta, f, indent=1)
     print("done", a.out, diag, f"{time.time() - t0:.0f}s", flush=True)
+
+
+def lr_factor(t, a):
+    """Multiplier on a.lr at training step t: linear warmup over a.warmup steps, then constant or cosine
+    down to a.lr_min_frac at the last step. Defaults (warmup 0, const) give the v1 constant rate."""
+    if a.warmup > 0 and t < a.warmup:
+        return (t + 1) / a.warmup
+    if a.lr_sched == "cosine":
+        frac = (t - a.warmup) / max(1, a.steps - a.warmup)
+        return a.lr_min_frac + (1 - a.lr_min_frac) * 0.5 * (1 + math.cos(math.pi * min(1.0, frac)))
+    return 1.0
+
+
+def margin_penalty(torch, margins, cap):
+    """Squared excess of |logit(a) - logit(b)| over cap. Keeps every per-prompt choice away from full
+    saturation, where the sigmoid gradient vanishes and a wrong surface rule becomes absorbing."""
+    return torch.relu(margins.abs() - cap).pow(2).mean()
 
 
 def expect_t(U, p, q):
@@ -437,6 +464,11 @@ def main():
     ap.add_argument("--ppo_k", type=int, default=4)
     ap.add_argument("--ppo_epochs", type=int, default=2)
     ap.add_argument("--monitor_every", type=int, default=100)
+    ap.add_argument("--warmup", type=int, default=0)
+    ap.add_argument("--lr_sched", default="const", choices=["const", "cosine"])
+    ap.add_argument("--lr_min_frac", type=float, default=0.1)
+    ap.add_argument("--margin_cap", type=float, default=0.0)
+    ap.add_argument("--margin_coef", type=float, default=0.0)
     a = ap.parse_args()
     if a.mode == "eval":
         run_eval(a)

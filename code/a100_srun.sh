@@ -5,5 +5,5 @@
 JOB=${A100_JOB:-2744829}
 GPU=$1; shift
 UNSET=$(env | grep -E '^(SLURM_|SLURMD_|SBATCH_|SRUN_)' | cut -d= -f1 | sed 's/^/-u /' | tr '\n' ' ')
-exec env $UNSET srun --jobid=$JOB --overlap -N1 -n1 -c 4 --mem=24G --immediate=60 \
+exec env $UNSET srun --jobid=$JOB --overlap -N1 -n1 -c ${CPUS:-12} --mem=${MEM:-48G} --immediate=60 \
   bash -c "export CUDA_VISIBLE_DEVICES=$GPU; $*"
