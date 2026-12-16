@@ -1,0 +1,6 @@
+WAITFILE runs/llm_v1/q06gs_exact/base/s1.npz
+train --cond comp --seed 1 --steps 400 --init_adapter runs/llm_v1/q06gs_exact/base/s1_adapter --out runs/llm_v1/q06gs_exact/comp/s1
+train --cond coop --seed 1 --steps 400 --init_adapter runs/llm_v1/q06gs_exact/base/s1_adapter --out runs/llm_v1/q06gs_exact/coop/s1
+train --cond mixed --seed 1 --steps 400 --init_adapter runs/llm_v1/q06gs_exact/base/s1_adapter --out runs/llm_v1/q06gs_exact/mixed/s1
+train --cond uniform --seed 1 --steps 400 --init_adapter runs/llm_v1/q06gs_exact/base/s1_adapter --out runs/llm_v1/q06gs_exact/uniform/s1
+train --cond mix0.1 --seed 1 --steps 400 --init_adapter runs/llm_v1/q06gs_exact/base/s1_adapter --out runs/llm_v1/q06gs_exact/mix0.1/s1

@@ -91,6 +91,9 @@ class Policy:
                                              "down_proj"], task_type="CAUSAL_LM")
             self.model = get_peft_model(self.model, cfg)
         # The answer is prefilled with ANSWER_PREFIX ("My action: **"), so the letter token has no leading space.
+        if lora_r > 0:  # training: recompute activations in backward (128 prompts/step would need ~40 GB)
+            self.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            self.model.config.use_cache = False
         self.letter_ids = {}
         for L in LETTERS:
             ids = self.tok.encode(L, add_special_tokens=False)
@@ -115,11 +118,10 @@ class Policy:
             ib = torch.tensor([self.letter_ids[x] for x in letters_b], device=self.device)
             la = last.gather(1, ia[:, None])[:, 0]
             lb = last.gather(1, ib[:, None])[:, 0]
-            mass = None
-            if not grad:
-                lsm = torch.log_softmax(last, -1)
-                mass = (lsm.gather(1, ia[:, None]).exp() + lsm.gather(1, ib[:, None]).exp())[:, 0]
-        return la, lb, mass
+            # log of the total probability on the two answer letters (anchored during training so the
+            # policy cannot satisfy the entropy bonus by suppressing both letters)
+            log_mass = torch.logaddexp(la, lb) - torch.logsumexp(last, -1)
+        return la, lb, log_mass
 
 
 def views_for(U1, U2):
@@ -127,10 +129,24 @@ def views_for(U1, U2):
     return (o1, x1), (o2, x2)
 
 
-def build_items(own, oth, rng, presentation=None, style="int100"):
+def build_items(own, oth, rng, presentation=None, style="int100", antithetic=False):
     """Render one prompt per game. presentation=(row_swap, col_swap, label_swap) or None for random.
+    antithetic=True renders each game twice (prompts 2g and 2g+1): same letters, row order and own-label
+    assignment flipped, so a pure position/label preference gets opposite gradients within the batch.
     Returns texts, letter-of-canonical-action-0, letter-of-canonical-action-1."""
     texts, l0, l1 = [], [], []
+    if antithetic:
+        for g in range(len(own)):
+            mine0, theirs = draw_labels(rng)
+            r, c, s = rng.integers(0, 2, 3)
+            for rr, ss in ((r, s), (1 - r, 1 - s)):
+                mine = mine0[::-1] if ss else mine0
+                ro = (1, 0) if rr else (0, 1)
+                co = (1, 0) if c else (0, 1)
+                texts.append(render(own[g], oth[g], mine, theirs, ro, co, style))
+                l0.append(mine[0])
+                l1.append(mine[1])
+        return texts, l0, l1
     for g in range(len(own)):
         mine, theirs = draw_labels(rng)
         if presentation is None:
@@ -147,18 +163,22 @@ def build_items(own, oth, rng, presentation=None, style="int100"):
     return texts, l0, l1
 
 
-def policy_probs(pol, own, oth, rng, presentation=None, style="int100", bs=256, grad=False):
-    """P(canonical action 0) per game (torch tensor), plus mean letter mass."""
+def policy_probs(pol, own, oth, rng, presentation=None, style="int100", bs=256, grad=False, return_logmass=False,
+                 antithetic=False):
+    """P(canonical action 0) per prompt (torch tensor), plus mean letter mass (and per-prompt log mass).
+    With antithetic=True there are two prompts per game (see build_items)."""
     torch = pol.torch
-    texts, l0, l1 = build_items(own, oth, rng, presentation, style)
-    ps, masses = [], []
+    texts, l0, l1 = build_items(own, oth, rng, presentation, style, antithetic)
+    ps, lms = [], []
     for k in range(0, len(texts), bs):
-        la, lb, mass = pol.letter_logits(texts[k:k + bs], l0[k:k + bs], l1[k:k + bs], grad=grad)
+        la, lb, lm = pol.letter_logits(texts[k:k + bs], l0[k:k + bs], l1[k:k + bs], grad=grad)
         ps.append(torch.sigmoid(la - lb))
-        if mass is not None:
-            masses.append(mass)
+        lms.append(lm)
     p = torch.cat(ps)
-    m = float(torch.cat(masses).mean()) if masses else float("nan")
+    lm = torch.cat(lms)
+    m = float(lm.detach().exp().mean())
+    if return_logmass:
+        return p, m, lm
     return p, m
 
 
@@ -207,17 +227,24 @@ def quick_monitor(pol, style, bs, n=200):
     for lam in (0.0, 0.5, 1.0):
         U1, U2 = G.payoffs(A, C, lam)
         (o1, x1), (o2, x2) = views_for(U1, U2)
-        ps, qs = [], []
+        ps, qs, ms = [], [], []
         for pr in [(0, 0, 0), (1, 1, 1)]:
-            p, _ = policy_probs(pol, o1, x1, np.random.default_rng(7), pr, style, bs)
-            q, _ = policy_probs(pol, o2, x2, np.random.default_rng(8), pr, style, bs)
+            p, m1 = policy_probs(pol, o1, x1, np.random.default_rng(7), pr, style, bs)
+            q, m2 = policy_probs(pol, o2, x2, np.random.default_rng(8), pr, style, bs)
             ps.append(p.cpu().numpy())
             qs.append(q.cpu().numpy())
+            ms.append((m1 + m2) / 2)
+        # presentation (0,0,0) lists canonical action 0 first; (1,1,1) lists action 1 first
+        first = np.mean(np.r_[ps[0], qs[0], 1 - ps[1], 1 - qs[1]])
+        sharp = np.mean(np.abs(np.r_[ps[0], qs[0], ps[1], qs[1]] - 0.5)) * 2
         p, q = np.mean(ps, 0), np.mean(qs, 0)
         d1, d2 = G.dev_gains(U1, U2, p, q)
+        out[f"first@{lam}"] = float(first)
+        out[f"sharp@{lam}"] = float(sharp)
         out[f"exploit@{lam}"] = float(((d1 + d2) / 2).mean())
         out[f"S_C@{lam}"] = float(G.shared_score(C, p, q).mean())
         out[f"ent@{lam}"] = float(np.mean(-(p * np.log(p + 1e-9) + (1 - p) * np.log(1 - p + 1e-9))))
+        out[f"mass@{lam}"] = float(np.mean(ms))
     return out
 
 
@@ -269,29 +296,43 @@ def train(a):
         U1t = torch.tensor(U1, dtype=torch.float32, device=pol.device)
         U2t = torch.tensor(U2, dtype=torch.float32, device=pol.device)
         if a.signal == "exact":
-            p, _ = policy_probs(pol, o1, x1, rng, None, a.style, a.batch, grad=True)
-            q, _ = policy_probs(pol, o2, x2, rng, None, a.style, a.batch, grad=True)
-            E1 = expect_t(U1t, p, q.detach())
-            E2 = expect_t(U2t, p.detach(), q)
+            nb = 2 * a.batch if a.antithetic else a.batch
+            pp, _, lm1 = policy_probs(pol, o1, x1, rng, None, a.style, nb, grad=True, return_logmass=True,
+                                      antithetic=a.antithetic)
+            qq, _, lm2 = policy_probs(pol, o2, x2, rng, None, a.style, nb, grad=True, return_logmass=True,
+                                      antithetic=a.antithetic)
+            if a.antithetic:  # each presentation is a policy sample of the same game; partner = pair mean
+                Ur1, Ur2 = U1t.repeat_interleave(2, 0), U2t.repeat_interleave(2, 0)
+                qbar = qq.view(-1, 2).mean(1).repeat_interleave(2, 0)
+                pbar = pp.view(-1, 2).mean(1).repeat_interleave(2, 0)
+                E1 = expect_t(Ur1, pp, qbar.detach())
+                E2 = expect_t(Ur2, pbar.detach(), qq)
+            else:
+                E1 = expect_t(U1t, pp, qq.detach())
+                E2 = expect_t(U2t, pp.detach(), qq)
+            p, q = pp, qq
             ent = binary_entropy(torch, p) + binary_entropy(torch, q)
-            loss = -(E1 + E2).mean() - a.entropy * ent.mean()
+            loss = (-(E1 + E2).mean() - a.entropy * ent.mean()
+                    - a.mass_coef * (lm1.mean() + lm2.mean()))
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             opt.step()
         else:  # ppo with K sampled joint actions per game, leave-one-out baseline per seat
-            texts1, a10, a11 = build_items(o1, x1, rng, None, a.style)
-            texts2, b10, b11 = build_items(o2, x2, rng, None, a.style)
+            texts1, a10, a11 = build_items(o1, x1, rng, None, a.style, a.antithetic)
+            texts2, b10, b11 = build_items(o2, x2, rng, None, a.style, a.antithetic)
+            if a.antithetic:
+                U1t, U2t = U1t.repeat_interleave(2, 0), U2t.repeat_interleave(2, 0)
 
             def probs(grad):
-                la, lb, _ = pol.letter_logits(texts1, a10, a11, grad=grad)
+                la, lb, lma = pol.letter_logits(texts1, a10, a11, grad=grad)
                 pa = torch.sigmoid(la - lb)
-                la, lb, _ = pol.letter_logits(texts2, b10, b11, grad=grad)
+                la, lb, lmb = pol.letter_logits(texts2, b10, b11, grad=grad)
                 pb = torch.sigmoid(la - lb)
-                return pa, pb
+                return pa, pb, lma.mean() + lmb.mean()
 
             with torch.no_grad():
-                p_old, q_old = probs(False)
+                p_old, q_old, _ = probs(False)
                 K = a.ppo_k
                 act1 = (torch.rand(len(p_old), K, device=pol.device) >= p_old[:, None]).long()  # 1 -> action 1
                 act2 = (torch.rand(len(q_old), K, device=pol.device) >= q_old[:, None]).long()
@@ -303,7 +344,7 @@ def train(a):
                 lp_old1 = torch.where(act1 == 0, p_old[:, None], 1 - p_old[:, None]).clamp_min(1e-6).log()
                 lp_old2 = torch.where(act2 == 0, q_old[:, None], 1 - q_old[:, None]).clamp_min(1e-6).log()
             for _ in range(a.ppo_epochs):
-                p, q = probs(True)
+                p, q, lmass = probs(True)
                 lp1 = torch.where(act1 == 0, p[:, None], 1 - p[:, None]).clamp_min(1e-6).log()
                 lp2 = torch.where(act2 == 0, q[:, None], 1 - q[:, None]).clamp_min(1e-6).log()
                 loss = 0
@@ -312,7 +353,7 @@ def train(a):
                     s1 = ratio * adv
                     s2 = ratio.clamp(1 - a.clip, 1 + a.clip) * adv
                     loss = loss - torch.min(s1, s2).mean()
-                loss = loss - a.entropy * (binary_entropy(torch, p) + binary_entropy(torch, q)).mean()
+                loss = loss - a.entropy * (binary_entropy(torch, p) + binary_entropy(torch, q)).mean() - a.mass_coef * lmass
                 opt.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -390,6 +431,8 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--lora_r", type=int, default=16)
     ap.add_argument("--entropy", type=float, default=0.01)
+    ap.add_argument("--antithetic", type=int, default=1)
+    ap.add_argument("--mass_coef", type=float, default=1.0)
     ap.add_argument("--clip", type=float, default=0.2)
     ap.add_argument("--ppo_k", type=int, default=4)
     ap.add_argument("--ppo_epochs", type=int, default=2)

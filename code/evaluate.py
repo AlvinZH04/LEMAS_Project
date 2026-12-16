@@ -39,8 +39,9 @@ def seat_masked_mean(x1, x2, m1, m2):
     return (x1[m1].sum() + x2[m2].sum()) / max(m1.sum() + m2.sum(), 1)
 
 
-def evaluate(root, out, eval_seeds, partner_seeds, pool_conds, lineages=None):
+def evaluate(root, out, eval_seeds, partner_seeds, pool_conds, lineages=None, pool_lineage=None):
     runs = load_runs(root)
+    all_runs = runs
     if lineages:
         runs = {k: v for k, v in runs.items() if k[0] in lineages}
     A, C = G.test_set()
@@ -49,7 +50,9 @@ def evaluate(root, out, eval_seeds, partner_seeds, pool_conds, lineages=None):
     names, D1, D2 = G.diagnostic_games()
     for lineage in lineages:
         conds = sorted({k[1] for k in runs if k[0] == lineage})
-        pool = [runs[(lineage, c, s)] for c in pool_conds for s in partner_seeds if (lineage, c, s) in runs]
+        pl = pool_lineage.get(lineage, lineage) if pool_lineage else lineage
+        pool = [all_runs[(pl, c, s)] for c in pool_conds for s in partner_seeds if (pl, c, s) in all_runs]
+        print(lineage, 'pool from', pl, 'members', len(pool))
         for il, lam in enumerate(G.LAMBDAS):
             U1, U2 = G.payoffs(A, C, lam)
             refs = G.reference_profiles(U1, U2, C)
@@ -173,6 +176,7 @@ def main():
     ap.add_argument("--partner_seeds", default="10-14")
     ap.add_argument("--pool_conds", default="comp,coop,mixed")
     ap.add_argument("--lineages", default="")
+    ap.add_argument("--pool_lineage", default="", help="lineage:poolLineage,... (e.g. q06gs_ppo:q06gs_exact)")
     a = ap.parse_args()
 
     def ps(s):
@@ -186,7 +190,8 @@ def main():
         return out
 
     evaluate(a.root, a.out, ps(a.eval_seeds), ps(a.partner_seeds), a.pool_conds.split(","),
-             [x for x in a.lineages.split(",") if x])
+             [x for x in a.lineages.split(",") if x],
+             dict(x.split(":") for x in a.pool_lineage.split(",") if x))
     reference_table(a.out)
 
 

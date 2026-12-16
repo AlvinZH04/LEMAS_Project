@@ -1,0 +1,4 @@
+train --cond comp --seed 10 --steps 400 --out runs/llm_v1/q06raw_exact/comp/s10
+train --cond coop --seed 10 --steps 400 --out runs/llm_v1/q06raw_exact/coop/s10
+train --cond mixed --seed 10 --steps 400 --out runs/llm_v1/q06raw_exact/mixed/s10
+train --cond uniform --seed 10 --steps 400 --out runs/llm_v1/q06raw_exact/uniform/s10

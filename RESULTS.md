@@ -1,0 +1,124 @@
+# From Competition to Coordination — results (working draft, updated 2026-12-16)
+
+Code: `code/` (git repo `lemas_project`). Plan: `planning/EXPERIMENT_PLAN_2026-12-15.md`. Overleaf clone: `overleaf/` (untouched).
+All numbers below come from `runs/*/_eval*/summary.md` (mean over seeds ± 95% t-interval half-width; Δ = paired by seed vs the base).
+
+## Setup actually run
+
+- Games (Overleaf Eq. 2): A, C ~ U[-1,1]^{2x2}; U1 = (1-λ)A + λC, U2 = -(1-λ)A + λC. Test set: 1,000 fixed pairs
+  (seed 20261216), validation 1,000 (seed 20261217), evaluated at λ = 0, 0.1, …, 1.
+- Policies see the game from their own perspective (rows = my actions; the column player sees the transpose), with row order,
+  column order and action labels randomized in training and **averaged exactly over all orders at evaluation**.
+- Because the game is one-shot and the partner is not identified, a policy's action does not depend on the partner, so every
+  partner score is computed in closed form from action probabilities (no sampled play). Partners: self-play, held-out learned
+  pool (seeds 10–14 of Competitive, Cooperative, Mixed), uniform random, maximin (mixed security strategy), welfare-seeking
+  (plays its part of the best joint cell); `avg3` = equal weight of pool, uniform, maximin (the proposal's average).
+- Conditions: Base, Competitive (λ=0), Cooperative (λ=1), Mixed (50/50 endpoints), Uniform-λ (λ~U[0,1], in-distribution ceiling),
+  and cooperative fractions 5/10/25% (follow-up). Same number of training games for every condition.
+- Two bases: **random init** (≈ uniform play) and **general-sum pretrained ("gs")**: self-play on games with independent
+  U1, U2 first, then each condition fine-tunes from its paired base seed.
+- Training signals: **exact** (each player ascends its exact expected payoff with the partner's probabilities held fixed;
+  zero-variance policy gradient + entropy bonus) and **PPO** (one sampled joint action per game, value baseline with a seat
+  flag, clipped surrogate). Both reported.
+- S_C = normalized shared-component score (Overleaf Eq. 3): 0 = worst joint cell of C, 1 = best.
+
+## Why a competent base is needed (analytic, `planning/game_family.py`)
+
+Playing the zero-sum (maximin) strategy literally at λ=1 still scores S_C ≈ .72–.74, far above uniform play (.50). So against a
+uniform-like base (a random-init network, or an LLM that cannot read payoff tables), competitive training can look "positive"
+even when it installs exactly the caution we want to detect. The harm question is only testable from a base that already plays
+well. Also: best-responding to a uniform partner (no strategy) already gets .89 at λ=1, so the strategic signal lives in the
+~42% of games where the maximin action differs from the welfare action ("conflict games").
+
+## Small policy network (MLP 8→128→128→2, 3,000 steps × 512 games; 10 evaluation seeds + 5 partner seeds)
+
+### From a competent (general-sum pretrained) base: competitive training hurts coordination
+
+Δ S_C (Competitive − its base), exact signal / PPO:
+
+| partner | λ=0.5 | λ=0.7 | λ=1.0 |
+|---|---|---|---|
+| self-play (exact) | −0.053 ± 0.008 | −0.051 ± 0.011 | −0.037 ± 0.013 |
+| held-out pool (exact) | −0.029 ± 0.004 | −0.027 ± 0.006 | −0.021 ± 0.008 |
+| welfare-seeking (exact) | −0.017 ± 0.004 | −0.017 ± 0.005 | −0.024 ± 0.009 |
+| uniform (exact) | −0.004 ± 0.003 | −0.001 ± 0.003 | +0.006 ± 0.004 |
+| self-play (PPO) | −0.060 ± 0.018 | −0.069 ± 0.011 | −0.060 ± 0.010 |
+| held-out pool (PPO) | −0.033 ± 0.010 | −0.037 ± 0.007 | −0.034 ± 0.008 |
+
+- The deficit appears only with partners that coordinate (self, pool, welfare-seeking), not against a uniform partner, i.e. it is a
+  coordination failure, not a payoff-reading failure. Individual reward against the pool falls too (λ=1: .566 vs .590).
+- **Mechanism (pre-registered fingerprint):** on conflict games at λ=1 the base picks the welfare action with probability .953;
+  Competitive .807 (PPO: .944 → .800). Competitive agents also best-respond worse to the pool (deviation gain .029 vs .005 at λ=1).
+- Competitive fine-tuning does not make the base less exploitable at λ=0 (.035 ± .013 vs .024 ± .003): the base already plays
+  near equilibrium, so competition only removes coordination ability.
+- **A small cooperative share removes the deficit:** 5% cooperative games → Δ ≈ 0 at λ ≥ 0.9 (−0.003 ± 0.003 self-play), 10% →
+  ≈ 0 at all λ, 25% → above base. Mixed (50/50) and Cooperative exceed the base most at intermediate λ (+0.06 to +0.08 at λ=0.4–0.5).
+- Uniform-λ training ≈ base everywhere (+0.00 to +0.005): the pretrained base is already near the in-distribution ceiling.
+- Classic games (`fig5`): Stag Hunt with a tempting safe option (h=2): P(stag) base .43, Competitive .26, Mixed/Cooperative 1.00,
+  Uniform-λ .86. Prisoner's Dilemma: everyone defects (correct one-shot play).
+
+### From a random init: competition teaches nothing transferable; endpoint training is extrapolation
+
+- Competitive-only nets play near-equilibrium at λ=0 (exploitability .030 vs .230 for the random base) but at λ=1 their S_C is
+  .456 ± .120 (self-play) — at chance with large seed spread. They also stop playing maximin as λ grows (agreement .87 → .46),
+  i.e. the behaviour off the zero-sum manifold is arbitrary extrapolation, not transferred caution.
+- Cooperative-only nets are not competent at λ=0 (exploitability .222). Any cooperative share (≥5%) gives near-ceiling S_C at
+  λ ≥ 0.9, but mid-λ performance grows with the share (λ=0.5: .633 at 5% → .804 at 50%); Uniform-λ .803.
+
+### Adaptation follow-up (`code/adapt_smallnet.py`, GS lineage, 10 seeds)
+
+Frozen checkpoints fine-tuned on a fixed target λ with 64 games per step; validation S_C (self-play) at the target:
+
+| start | λ=1: k=0 | k=30 | k=300 | λ=0.7: k=0 | k=30 | k=300 |
+|---|---|---|---|---|---|---|
+| base | .989 | .989 | .989 | .929 | .930 | .932 |
+| Competitive | .951 ± .012 | .976 | .989 | .878 ± .012 | .900 | .921 ± .003 |
+| Mixed | .994 | .993 | .992 | .948 | .942 | .936 |
+| Cooperative | .996 | .993 | .993 | .958 | .949 | .945 |
+
+(PPO lineage: same pattern; Competitive .924 → .985 at λ=1, .862 → .916 at λ=0.7.) Competitive experience is not a better
+starting point for adaptation: it starts below the base and needs ~19k target games to catch up at λ=1, and has not caught up
+at λ=0.7 after the same budget. Training at a fixed intermediate λ with individual rewards also pulls Mixed/Cooperative down
+toward equilibrium-level S_C.
+
+Figures: `figs/smallnet_{gs,random}_{exact,ppo}/fig1..fig5`.
+
+## Qwen3-0.6B (LoRA r=16) — in progress
+
+- Readout: answer prefilled as `My action: **`, policy = softmax over the two action-letter logits (letter mass ≈ 1.0).
+- Untrained model ≈ uniform on payoffs (S_C at λ=1 .517; strong first-listed bias that the presentation averaging removes).
+  Hence two lineages, as for the small net: from Qwen3-0.6B directly, and from a general-sum LoRA stage.
+- Training fixes found in pilots (12-16):
+  1. Without balancing, competitive / general-sum self-play drifted into a deterministic *position rule* (always pick the
+     first- or second-listed letter). Such a policy is saturated (p≈0 or 1), so the gradient through the sigmoid vanishes and
+     training stalls; after averaging over presentations it looks exactly 50/50. Cooperative training escaped because its payoff
+     signal is strong and consistent. Fix: **antithetic presentation pairs** — every training game is shown twice with row order
+     and labels flipped, so a pure position/label preference receives opposite gradients within the batch (the partner's
+     probability is the pair mean). With this, competitive training cuts exploitability at λ=0 from .22 to .09 in 10 steps, with
+     first-listed rate ≈ .5.
+  2. Entropy bonus 0.01 per presentation (as in the small net) plus an anchor term −log P(answer ∈ the two letters) (letter mass
+     stays ≈ 1.0 throughout).
+  3. Gradient checkpointing (memory 40 GB → 4.6 GB per run, so 4–5 runs share one GPU).
+- Budget: 400 steps × 32 games (× 2 presentations × 2 seats) per condition; LoRA r=16 on all linear layers, lr 2e-4.
+- Runs (12-16): raw lineage (Base = untrained; Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2 + partner seed 10),
+  general-sum lineage (GS LoRA stage 400 steps per seed, then the same conditions + 10% cooperative), PPO robustness
+  (Competitive/Cooperative/Mixed from GS seeds 0,1).
+
+## How to reproduce
+
+```bash
+cd /weka/projects/dkhasha1/bzhang90/lemas_project
+python3 code/tests/test_games.py                                   # closed forms vs brute force
+python3 planning/game_family.py                                    # analytic table (§ "Why a competent base")
+PY=/weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python   # CPU torch env
+for init in random gs; do for sig in exact ppo; do
+  OMP_NUM_THREADS=1 $PY code/smallnet.py --out runs/smallnet_v1 --init $init --signal $sig \
+     --conditions comp,coop,mixed,uniform,mix0.05,mix0.1,mix0.25 --seeds 0-14 --steps 3000 --procs 32; done; done
+python3 code/evaluate.py --root runs/smallnet_v1 --out runs/smallnet_v1/_eval_exact --lineages random_exact,gs_exact
+$PY code/analysis.py --eval runs/smallnet_v1/_eval_exact            # -> summary.md
+.venv-analysis/bin/python code/plots.py --eval runs/smallnet_v1/_eval_exact --lineage gs_exact --out figs/smallnet_gs_exact
+OMP_NUM_THREADS=1 $PY code/adapt_smallnet.py --src runs/smallnet_v1/gs_exact --out runs/smallnet_adapt/gs_exact
+python3 code/adapt_table.py runs/smallnet_adapt/gs_exact
+# LLM (GPU): one job packs several runs on one GPU; specs/ hold one llm.py call per line
+code/submit_pack.sh specs/raw_s0.txt       # see specs/*.txt for every run of the study
+```

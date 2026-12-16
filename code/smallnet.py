@@ -130,7 +130,7 @@ def entropy(torch, pr):
 def monitor(torch, net, val):
     A, C = val
     out = {}
-    for lam in (0.0, 0.5, 1.0):
+    for lam in (0.0, 0.5, 0.7, 1.0):
         U1, U2 = G.payoffs(A, C, lam)
         p, q = eval_probs(torch, net, U1, U2)
         d1, d2 = G.dev_gains(U1, U2, p, q)
