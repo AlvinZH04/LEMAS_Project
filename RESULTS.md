@@ -28,7 +28,8 @@ Playing the zero-sum (maximin) strategy literally at λ=1 still scores S_C ≈ .
 uniform-like base (a random-init network, or an LLM that cannot read payoff tables), competitive training can look "positive"
 even when it installs exactly the caution we want to detect. The harm question is only testable from a base that already plays
 well. Also: best-responding to a uniform partner (no strategy) already gets .89 at λ=1, so the strategic signal lives in the
-~42% of games where the maximin action differs from the welfare action ("conflict games").
+games where the (pure) maximin action differs from the welfare action ("conflict games": 34% of games at λ=1, 49% near λ=0;
+`figs/fig0_game_family.png`).
 
 ## Small policy network (MLP 8→128→128→2, 3,000 steps × 512 games; 10 evaluation seeds + 5 partner seeds)
 
@@ -99,10 +100,22 @@ Figures: `figs/smallnet_{gs,random}_{exact,ppo}/fig1..fig5`.
   2. Entropy bonus 0.01 per presentation (as in the small net) plus an anchor term −log P(answer ∈ the two letters) (letter mass
      stays ≈ 1.0 throughout).
   3. Gradient checkpointing (memory 40 GB → 4.6 GB per run, so 4–5 runs share one GPU).
-- Budget: 400 steps × 32 games (× 2 presentations × 2 seats) per condition; LoRA r=16 on all linear layers, lr 2e-4.
-- Runs (12-16): raw lineage (Base = untrained; Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2 + partner seed 10),
-  general-sum lineage (GS LoRA stage 400 steps per seed, then the same conditions + 10% cooperative), PPO robustness
-  (Competitive/Cooperative/Mixed from GS seeds 0,1).
+  4. **v2 recipe** (after the first full runs, 12-16 afternoon). With a constant lr 2e-4 (v1), antithetic pairs were not enough:
+     some runs still saturated into a surface rule and froze, because at p≈0/1 the sigmoid gradient is ~0 and Adam's ε then
+     swamps the update. Evidence (v1, test set, λ=1): raw Cooperative s1 always picks the first-listed letter from step 100
+     on (S_C .501 at every λ); GS base s10 froze at step 350 (identical monitors at 350 and 400; S_C .69); GS base s2 ended
+     at .75; the healthy runs oscillated ±0.1 in S_C@1 between monitors. v2 = lr 1e-4 with 20-step warmup and cosine decay
+     to 0.1×, plus a **logit-margin cap**: loss += 0.1 · mean(relu(|logit_a − logit_b| − 4)²), which keeps every per-prompt
+     choice at p ≤ ~0.98 so the gradient never vanishes. At step 100 (validation, 200 games), all four v2 GS bases reach S_C@1
+     .93–.95 (v1: .80–.89) with first-listed ≈ .5 and sharpness ≈ .93; v2 raw Cooperative s1 reaches .97 (v1: collapsed).
+     All reported LLM numbers use v2 (`runs/llm_v2`); v1 runs stay in `runs/llm_v1` as a record.
+- Budget: 400 steps × 32 games (× 2 presentations × 2 seats) per condition; LoRA r=16 on all linear layers.
+- Runs: raw lineage (Base = untrained; Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2,10), general-sum lineage
+  (GS LoRA stage 400 steps per seed, then the same conditions + 10% cooperative, seeds 0,1,2,10), PPO robustness
+  (Competitive/Cooperative/Mixed from GS seeds 0,1). Seed 10 doubles as the held-out partner pool.
+- v1 record (seeds 0–1, before the fix; λ=1 self-play S_C): raw Competitive .72/.69, Cooperative .94/.50 (collapse), Mixed
+  .95/.91, Uniform .91/.84; GS-lineage seed 0 at step 300 (validation): Base .97, Competitive .68, Cooperative .98, Mixed .98,
+  10% coop .95, Uniform .91 — the same direction as the small net, with a larger drop.
 
 ## How to reproduce
 
