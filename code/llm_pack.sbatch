@@ -20,6 +20,8 @@ ulimit -u 65536 2>/dev/null || true
 source "$PROJECT/code/env_gpu.sh"
 export TMPDIR=/tmp/$USER.$SLURM_JOB_ID; mkdir -p "$TMPDIR"; trap 'rm -rf "$TMPDIR"' EXIT
 echo "host=$(hostname) job=$SLURM_JOB_ID spec=$SPEC_FILE start=$(date '+%F %T')"
+# fail fast on a GPU that CUDA cannot open (gh119, 12-16), before any WAITFILE sleep hides it
+$PY -c "import torch; torch.ones(1, device='cuda')" || { echo "FATAL: CUDA unusable on $(hostname)" >&2; exit 5; }
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader || true
 i=0
 while IFS= read -r line; do
