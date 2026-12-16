@@ -1,0 +1,10 @@
+WAITFILE runs/llm_v2/q06gs/base/s0.npz
+train --cond comp --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --init_adapter runs/llm_v2/q06gs/base/s0_adapter --out runs/llm_v2/q06gs/comp/s0
+train --cond coop --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --init_adapter runs/llm_v2/q06gs/base/s0_adapter --out runs/llm_v2/q06gs/coop/s0
+train --cond mixed --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --init_adapter runs/llm_v2/q06gs/base/s0_adapter --out runs/llm_v2/q06gs/mixed/s0
+train --cond uniform --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --init_adapter runs/llm_v2/q06gs/base/s0_adapter --out runs/llm_v2/q06gs/uniform/s0
+train --cond mix0.1 --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --init_adapter runs/llm_v2/q06gs/base/s0_adapter --out runs/llm_v2/q06gs/mix0.1/s0
+WAIT
+train --cond comp --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --out runs/llm_v2/q06raw/comp/s0
+train --cond coop --seed 0 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --out runs/llm_v2/q06raw/coop/s0
+train --cond mixed --seed 1 --steps 400 --lr 1e-4 --warmup 20 --lr_sched cosine --lr_min_frac 0.1 --margin_cap 4 --margin_coef 0.1 --out runs/llm_v2/q06raw/mixed/s1

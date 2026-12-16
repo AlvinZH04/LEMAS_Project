@@ -27,7 +27,7 @@ while IFS= read -r line; do
   if [[ "$line" == "WAIT" ]]; then echo "[$(date '+%T')] waiting for earlier runs"; wait; continue; fi
   if [[ "$line" == WAITFILE* ]]; then
     f=${line#WAITFILE }; echo "[$(date '+%T')] waiting for file $f"
-    for k in $(seq 1 480); do [[ -e "$f" ]] && break; sleep 15; done
+    for k in $(seq 1 ${WAIT_TRIES:-480}); do [[ -e "$f" ]] && break; sleep 15; done
     [[ -e "$f" ]] || { echo "FATAL: $f never appeared"; exit 4; }
     continue
   fi
