@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs several llm.py jobs concurrently on ONE GPU (Qwen3-0.6B LoRA runs are small).
-# Each line of $SPEC_FILE (env var) is the argument string for one `llm.py` call; a line WAIT waits
+# Each line of $SPEC_FILE (env var) is the argument string for one $SCRIPT call (default code/llm.py); a line WAIT waits
 # for all runs launched so far; a line `WAITFILE <path>` waits (up to 2 h) until <path> exists.
 #SBATCH --job-name=lemas-llm
 #SBATCH --nodes=1
@@ -35,7 +35,7 @@ while IFS= read -r line; do
   fi
   tag=$(echo "$line" | sed -n 's/.*--out \([^ ]*\).*/\1/p' | tr '/' '_')
   echo "[$(date '+%T')] launch: $line"
-  $PY code/llm.py $line < /dev/null > "$PROJECT/logs/runs/${tag}.log" 2>&1 &
+  $PY ${SCRIPT:-code/llm.py} $line < /dev/null > "$PROJECT/logs/runs/${tag}.log" 2>&1 &
   i=$((i+1))
 done < "$SPEC_FILE"
 wait

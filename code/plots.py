@@ -15,7 +15,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 T975 = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306, 10: 2.262}
-COLORS = {"base": "#555555", "comp": "#c0392b", "coop": "#2471a3", "mixed": "#7d3c98", "uniform": "#229954",
+COLORS = {"base": "#555555", "comp": "#c0392b", "coop": "#2471a3", "mixed": "#00a888", "uniform": "#6a4ce2",
           "mix0.05": "#e59866", "mix0.1": "#d68910", "mix0.25": "#b9770e"}
 LABELS = {"base": "Base", "comp": "Competitive", "coop": "Cooperative", "mixed": "Mixed (50/50)",
           "uniform": "Uniform-λ", "mix0.05": "5% coop", "mix0.1": "10% coop", "mix0.25": "25% coop"}

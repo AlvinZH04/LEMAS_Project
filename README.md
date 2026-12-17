@@ -66,6 +66,7 @@ Qwen3-0.6B, GS lineage, 3 evaluation seeds, λ = 1 unless stated (mean ± 95% t-
 5. **Mixed training gets both:** cooperative-level coordination at base-level exploitability. **Cooperative-only** coordinates best but is ~2.5× more exploitable.
 6. **A random-init study would report the opposite.** On the raw lineage, competitive training gives a large, significant +0.224±0.025, yet on conflict seats the model chooses the welfare action *less often than an untrained model* (0.506 → 0.193).
 7. **No realistic partner rescues competitive caution.** It never beats the base against a partner who sometimes or always plays safe. It wins only against partners who miscoordinate at least about as often as chance (crossover ε* ≈ 0.4–0.64), i.e. the opponent it was trained on.
+8. **The deficit is quickly reversible, and competition leaves nothing behind.** Fine-tuned toward λ = 1, the competitive model's gap closes within about 30 steps (half of it in 10), faster than the base loses the same amount under competitive fine-tuning (30–100 steps for half). Afterwards it is *more* exploitable than the base given the same fine-tuning (+0.044±0.017). A mixed-trained model is the most stable start in both directions (all 3 seeds; intervals borderline). These numbers come from the training monitor; see RESULTS.md.
 
 The small net (10 seeds) agrees on every sign; RESULTS.md has its tables.
 
@@ -79,9 +80,8 @@ The small net (10 seeds) agrees on every sign; RESULTS.md has its tables.
 | Small network: 2 lineages × {exact, PPO} × 7 conditions × 15 seeds, plus adaptation follow-up | done |
 | Qwen3-0.6B: 47 runs (raw 16 + base, GS 20 + 4 bases, PPO 6) | done |
 | Partner-reliability sweep (LLM + small net) | done |
-| LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1 and λ = 0.7 (24 runs) | runs done, analysis in progress (`runs/llm_adapt/`) |
-| LLM adaptation, reverse direction: the same endpoints fine-tuned 100 steps toward λ = 0 (12 runs) | **running** |
-| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | **designed; headroom probe next** |
+| LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1, 0.7 and 0 (36 runs) | done (`runs/llm_adapt/`, figure `figs/llm_adapt/`) |
+| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | probe 1 (answer letter only, no reasoning): both models near chance alone, version not used; probe 2 (the solver's own worked solution) **running** |
 | Write-up in Overleaf | not started |
 
 Next: the math hint game ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) carries the question beyond matrix games. Other possible steps are listed at the end of RESULTS.md: a larger model (Qwen3-1.7B), more seeds, a prompt-level probe.
@@ -106,11 +106,16 @@ Next: the math hint game ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) carr
       llm_report.py      the LLM tables in RESULTS.md, generated from metrics.csv
       partner_sweep.py   partner-reliability sweep (closed form)
       llm_eval_all.sh    evaluate + summarize + plot all LLM lineages
+      adapt_report.py, adapt_plot.py   LLM adaptation tables and figure (from the training monitors)
+      hint_game.py, hint_workings.py   math hint game: items, prompts, probe, training (docs/MATH_HINT_GAME.md)
       llm_pack.sbatch, submit_pack.sh, a100_srun.sh, env_gpu.sh, taskset_safe.sh   cluster launch scripts
     specs/               one llm.py command per line, for every LLM run that was launched
     runs/llm_v2/         LLM probability tables (*.npz), run configs (*.json), _eval/, _partner_sweep/
     runs/smallnet_v1/    small-net evaluation outputs (_eval_exact/, _eval_ppo/, _partner_sweep/)
     runs/llm_probe/      untrained-model readout probe (0.6B and 1.7B)
+    runs/llm_adapt/      adaptation follow-up: run configs + monitor curves (*.json)
+    runs/hint_v1/        math hint game outputs (probe tables)
+    data/                GSM8K (public) and the hint-game items built from it
     figs/                all figures
 
 Not in the repo: the LoRA adapters (2.7 GB) and the small-net per-run tables (113 MB). Every LLM number can be re-derived from what is here; for the small net, the stored evaluation outputs reproduce its summary tables, but re-running its evaluation or partner sweep needs the per-run tables (on the cluster, or regenerate them with `code/smallnet.py`). The adapters are needed only to continue training.

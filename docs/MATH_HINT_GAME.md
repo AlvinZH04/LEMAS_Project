@@ -1,6 +1,8 @@
 # Math hint game: testing our question beyond matrix games
 
-Design v1, 2026-12-16. Decided 12-16: we run it ourselves, after the matrix-game study. Status: data ready; the headroom probe (step 0 below) is next. Results will go into RESULTS.md as they arrive.
+Design v1, 2026-12-16. Decided 12-16: we run it ourselves, after the matrix-game study.
+
+**Status 12-16 23:00:** probe 1 (below) rules out the letter-only version: without written reasoning both models are near chance on their own, so the math would play no part. Proposed revision (v2, section "Revision" at the end): show the solver its own worked solution, generated once by the untrained model, and train only the final decision. Probe 2 (how often that working is right, i.e. saturation) is running.
 
 ## Why not just "competitive vs cooperative math solving"
 
@@ -70,6 +72,14 @@ Evaluation only, on the untrained Qwen3-0.6B and Qwen3-1.7B:
 
 If 0.6B is near chance alone, we use 1.7B.
 
+**Saturation and memorization.** Qwen3 has very likely been trained on GSM8K, and a saturated benchmark would leave no problems where a message can help. GSM8K accuracy with written reasoning is not the relevant number. The relevant number is accuracy in our format (two options, a single letter, no reasoning), measured per problem. The probe therefore also reports:
+
+4. The share of problems the model already gets right with probability above 0.9, and the share it gets wrong alone (the "conflict" problems). We need at least about 20% conflict problems for the deficit to be measurable.
+5. Solo accuracy by length of the worked solution (1–2, 3, 4, 5+ steps). If short problems are saturated, we restrict to longer ones.
+6. Solo accuracy on training problems against test problems. A large gap would point to memorization of one split.
+
+If GSM8K is saturated in this format even for 0.6B, the fallback is problems the model cannot have memorized: GSM-Symbolic (GSM8K templates with fresh names and numbers) or freshly generated multi-step word problems with known intermediate results. The game, the training and the measures stay the same.
+
 ## What this version does not test
 
 The message is a suggested answer, not a reasoning step, and the solver does not write out a solution. Math content enters through the solver's own judgement, which decides how much the message should be worth. A fully generative version (partial-step hints, a solver that reasons in text, RL with sampled solutions and an answer checker) is the natural follow-up but is not feasible by 12-21.
@@ -78,3 +88,25 @@ The message is a suggested answer, not a reasoning step, and the solver does not
 
 - 12-16: data and probe. 12-17: smoke test, then the 15 training runs on the A100 node (that node's job ends 12-19 09:22; later runs go in separate sbatch jobs). 12-18: evaluation and write-up.
 - `code/hint_game.py` (data, prompts, training, evaluation); `data/gsm8k/` (public GSM8K parquet files, MIT license); outputs in `runs/hint_v1/`.
+
+## Probe 1 result (letter only, no reasoning; GSM8K test, 1,228 problems; `runs/hint_v1/probe/`)
+
+| | Qwen3-0.6B | Qwen3-1.7B |
+|---|---|---|
+| solo accuracy (answer letter, no message) | 0.604 | 0.543 |
+| problems right with probability > 0.9 | 0.1% | 0% |
+| "conflict" problems (wrong alone) | 40% | 46% |
+| solo accuracy when the wrong answer is the larger / smaller number | 0.439 / 0.762 | 0.574 / 0.514 |
+| accuracy with an honest message, λ = 1 | 0.620 | 0.821 |
+| misled by a wrong message, λ = 1 | 0.590 | 0.770 |
+| messenger truthful at λ = 0 / λ = 1 | 0.817 / 0.807 | 0.977 / 0.990 |
+
+GSM8K is not saturated in this format; it is the opposite. Without reasoning, neither model can tell the correct answer from a step-early one much better than chance (0.6B leans toward the larger number). The 1.7B solver follows the message whatever the incentive, and its messenger tells the truth even at λ = 0. Training this version would give a pure signalling game in which the math plays no part. Criterion 1 fails for both models, so we do not train it.
+
+## Revision (v2, proposed): the solver sees its own worked solution
+
+Generate one worked solution per problem with the untrained model (greedy, non-thinking, `code/hint_workings.py`) and show it to the solver as "your working". The two candidates become the correct answer and a wrong one: the model's own wrong answer when its working is wrong, otherwise the step-early result. The solver then decides between trusting its working and trusting the message. Only that decision is trained, so the exact letter-readout training is unchanged.
+
+- Safe action = trust your own working. Welfare action = follow a correct suggestion. Conflict problems = those where the working is wrong.
+- The working's accuracy is where saturation matters. We need it between about 0.55 and 0.85 (enough problems with a wrong working, and a working worth trusting), measured per solution length, on train and test.
+- This mirrors sycophancy studies (a model abandoning its own correct answer when a partner suggests another), with the partner's incentive made explicit.
