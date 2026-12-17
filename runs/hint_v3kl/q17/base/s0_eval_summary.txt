@@ -1,0 +1,18 @@
+
+solo P(correct) 0.596  solo argmax acc 0.716  'pick larger' heuristic acc 0.449  solo acc when wrong answer larger 0.803 / smaller 0.610
+saturation: solo P(correct) > 0.9 on 0.053 of problems, < 0.5 (conflict) on 0.284
+  solution steps 1-2: n=207 solo acc 0.821 P>0.9 0.053
+  solution steps 3-3: n=245 solo acc 0.763 P>0.9 0.078
+  solution steps 4-4: n=219 solo acc 0.667 P>0.9 0.032
+  solution steps 5-+: n=179 solo acc 0.592 P>0.9 0.045
+lam=0.0 team=0.760 follow(s_c)=0.764 misled(1-s_d)=0.399 truth(m)=0.980 exploit=0.161 follow|conflict=0.217 (n=241)
+        working wrong (n=244): follows an honest message 0.224 | working right (n=606): misled by a wrong message 0.165
+lam=0.2 team=0.771 follow(s_c)=0.775 misled(1-s_d)=0.424 truth(m)=0.985 exploit=0.196 follow|conflict=0.249 (n=241)
+        working wrong (n=244): follows an honest message 0.256 | working right (n=606): misled by a wrong message 0.199
+lam=0.5 team=0.772 follow(s_c)=0.774 misled(1-s_d)=0.419 truth(m)=0.990 exploit=0.192 follow|conflict=0.245 (n=241)
+        working wrong (n=244): follows an honest message 0.252 | working right (n=606): misled by a wrong message 0.192
+lam=0.8 team=0.769 follow(s_c)=0.773 misled(1-s_d)=0.419 truth(m)=0.982 exploit=0.188 follow|conflict=0.244 (n=241)
+        working wrong (n=244): follows an honest message 0.251 | working right (n=606): misled by a wrong message 0.191
+lam=1.0 team=0.777 follow(s_c)=0.779 misled(1-s_d)=0.408 truth(m)=0.990 exploit=0.185 follow|conflict=0.241 (n=241)
+        working wrong (n=244): follows an honest message 0.248 | working right (n=606): misled by a wrong message 0.173
+diag {'letter_mass': 0.8564914504686991, 'first_listed_rate': 0.5520061373710632} 821s

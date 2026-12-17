@@ -143,6 +143,116 @@ def build_items_v2(tag):
               f"{np.mean([it['d_larger'] for it in out]):.3f}")
 
 
+def build_items_v3(tag="q17", alt="q06"):
+    """v3 items: as v2, but the candidate the working does not end on (the "other" candidate) carries no surface
+    cue about which one is correct. v2 leaked: its step-early wrong answer appeared in a correct working 87% of
+    the time, the correct answer in a wrong working 10%, so "reject numbers already in my working, follow new
+    ones" was right on 88% of test problems (code/hint_leak.py).
+      working wrong: candidates = its own wrong answer and the correct answer; dropped if the correct answer
+        appears in the working or the problem text.
+      working right: the wrong candidate is a wrong final answer of the weaker model <alt> (greedy first, then
+        its samples, data/hint_samples_<alt>_<split>.jsonl, most frequent first), else a step of the reference
+        solution; admissible = positive integer, not the answer, absent from the working and the problem text.
+        Among admissible candidates it is chosen so that two cues have the same distribution as in the
+        working-wrong problems of the split: is the other candidate larger than the working's answer, and is it
+        one arithmetic operation away from two numbers shown in the problem or the working. Problems left in
+        over-full cells are dropped until the distributions match."""
+    import collections
+    import pandas as pd
+    from hint_leak import nums, one_step
+    for split in ("train", "val", "test"):
+        v1 = {it["id"]: it for it in load_items(split, "hint_items")}
+        alt_w, alt_s = {}, {}
+        with open(os.path.join(DATA, f"hint_workings_{alt}_{split}.jsonl")) as f:
+            for w in map(json.loads, f):
+                alt_w[w["id"]] = w
+        sp = os.path.join(DATA, f"hint_samples_{alt}_{split}.jsonl")
+        if os.path.exists(sp):
+            with open(sp) as f:
+                for r in map(json.loads, f):
+                    alt_s[r["id"]] = r["preds"]
+        src = "test" if split == "test" else "train"
+        df = pd.read_parquet(os.path.join(DATA, "gsm8k", f"{src}.parquet"))
+        wrong, right, drop = [], [], collections.Counter()
+        with open(os.path.join(DATA, f"hint_workings_{tag}_{split}.jsonl")) as f:
+            for w in map(json.loads, f):
+                it = dict(v1[w["id"]])
+                shown = nums(w["working"]) | nums(it["question"])
+                it.update(working=w["working"], working_correct=bool(w["correct"]))
+                y = it["answer"]
+                if not w["correct"]:
+                    x = w["pred"]
+                    if x is None or not _is_int(x) or x <= 0:
+                        drop["wrong working, non-integer answer"] += 1
+                        continue
+                    if float(y) in shown:
+                        drop["wrong working, answer shown"] += 1
+                        continue
+                    x = int(round(x))
+                    it.update(distractor=x, d_source="own", _cell=(y > x, one_step(float(y), shown)))
+                    wrong.append(it)
+                    continue
+                pool = []
+                aw = alt_w.get(w["id"])
+                if aw is not None and _is_int(aw["pred"]):
+                    pool.append((int(round(aw["pred"])), "alt"))
+                cnt = collections.Counter(int(round(p)) for p in alt_s.get(w["id"], []) if _is_int(p))
+                pool += [(c, "alt_sample") for c, _ in cnt.most_common()]
+                _, ref = candidates(it["question"], df.answer.iloc[int(it["id"][len(src):])])
+                pool += [(c, "ref") for c in reversed(ref)]  # latest step first
+                seen, opts = set(), {}
+                for c, s in pool:
+                    if c <= 0 or c == y or c in seen or float(c) in shown:
+                        continue
+                    seen.add(c)
+                    opts.setdefault((c > y, one_step(float(c), shown)), (c, s))  # first = highest priority
+                if not opts:
+                    drop["right working, no admissible wrong answer"] += 1
+                    continue
+                it["_opts"] = opts
+                right.append(it)
+        q = collections.Counter(it["_cell"] for it in wrong)
+        cells = sorted(q)
+        rng = np.random.default_rng(zlib.crc32(("v3" + split).encode()))
+        order = sorted(range(len(right)), key=lambda k: (len(right[k]["_opts"]), rng.random()))
+        count = collections.Counter()
+        for k in order:                      # fewest options first, each to its most under-filled cell
+            r = right[k]
+            avail = [c for c in r["_opts"] if c in q]
+            if not avail:
+                r["_cell"] = None
+                continue
+            c = max(avail, key=lambda c: q[c] / len(wrong) * len(right) - count[c])
+            r["_cell"] = c
+            count[c] += 1
+        # drop problems from over-full cells so the right-working cell shares equal the wrong-working ones
+        n_keep = min(count[c] * len(wrong) / q[c] for c in cells)
+        keep = []
+        for c in cells:
+            members = [r for r in right if r["_cell"] == c]
+            rng.shuffle(members)
+            keep += members[:int(round(n_keep * q[c] / len(wrong)))]
+        drop["right working, cue balancing"] = len(right) - len(keep)
+        for r in keep:
+            r["distractor"], r["d_source"] = r["_opts"][r["_cell"]]
+        out = []
+        for it in wrong + keep:
+            it = {k: v for k, v in it.items() if not k.startswith("_")}
+            it["d_larger"] = bool(it["distractor"] > it["answer"])
+            out.append(it)
+        out.sort(key=lambda it: int(re.sub(r"\D", "", it["id"])))
+        with open(os.path.join(DATA, f"hint_items_{tag}v3_{split}.jsonl"), "w") as f:
+            for it in out:
+                f.write(json.dumps(it) + "\n")
+        srcs = collections.Counter(it["d_source"] for it in out if it["working_correct"])
+        print(f"{split}: {len(out)} items, working right {len(keep) / len(out):.3f}; dropped {dict(drop)}; "
+              f"wrong answer larger {np.mean([it['d_larger'] for it in out]):.3f}; right-working distractor "
+              f"sources {dict(srcs)}")
+        for c in cells:
+            print(f"   cue cell (other larger, one step away) = {c}: working wrong {q[c] / len(wrong):.3f}, "
+                  f"working right {sum(r['_cell'] == c for r in keep) / len(keep):.3f}")
+
+
 def load_items(name, prefix=None):
     with open(os.path.join(DATA, f"{prefix or ITEMS}_{name}.jsonl")) as f:
         return [json.loads(l) for l in f]
@@ -458,7 +568,7 @@ def run_eval(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["items", "items_v2", "eval", "train"])
+    ap.add_argument("mode", choices=["items", "items_v2", "items_v3", "eval", "train"])
     ap.add_argument("--items", default="hint_items", help="item-file prefix (v2: hint_items_<tag>)")
     ap.add_argument("--tag", default="q17", help="workings tag for items_v2")
     ap.add_argument("--model", default="/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B")
@@ -499,6 +609,8 @@ def main():
         build_items()
     elif a.mode == "items_v2":
         build_items_v2(a.tag)
+    elif a.mode == "items_v3":
+        build_items_v3(a.tag)
     elif a.mode == "eval":
         run_eval(a)
     else:

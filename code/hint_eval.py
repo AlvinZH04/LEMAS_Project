@@ -65,12 +65,33 @@ def main():
     a = ap.parse_args()
     items = load_items(a.items)
     wc = np.array([it["working_correct"] for it in items])
-    runs = {}
+    runs, tabs = {}, {}
     for f in sorted(glob.glob(os.path.join(a.root, "*", "s*.npz"))):
         cond, seed = f.split(os.sep)[-2], int(os.path.basename(f)[1:-4])
         t = dict(np.load(f))
         assert t["m"].shape[1] == len(items), (f, t["m"].shape)
         runs.setdefault(cond, {})[seed] = metrics(t, wc)
+        tabs.setdefault(cond, {})[seed] = t
+    pool_conds = [c for c in ("comp", "coop", "mixed") if c in tabs]
+
+    def pair(solver, messenger, lam):
+        """Exact team accuracy of one model's solver with another model's messenger."""
+        i, j = li(solver, lam), li(messenger, lam)
+        return float((messenger["m"][j] * solver["s_c"][i] + (1 - messenger["m"][j]) * solver["s_d"][i]).mean())
+
+    def pool(c, s, lam, solver=None):
+        """Held-out learned partners: the messengers of the comp/coop/mixed runs of other seeds.
+        solver: score another solver (the base) against the same messengers, for a paired difference."""
+        ms = [tabs[pc][ps] for pc in pool_conds for ps in tabs[pc] if c == "base" or ps != s]
+        sv = tabs[c][s] if solver is None else solver
+        return float(np.mean([pair(sv, m, lam) for m in ms])) if ms else float("nan")
+
+    base_tab = tabs["base"][min(tabs["base"])] if "base" in tabs else None
+    for c in runs:
+        for s in runs[c]:
+            for lam, k in ((1.0, "pool1"), (0.0, "pool0")):
+                runs[c][s][k] = pool(c, s, lam)
+                runs[c][s][k + "_d"] = runs[c][s][k] - pool(c, s, lam, base_tab) if base_tab else float("nan")
     if "base" not in runs:
         sys.exit("no base table")
     base = runs["base"][min(runs["base"])]
@@ -95,6 +116,27 @@ def main():
         print(f"| {LABEL.get(c, c)} | {ns} | {cell(col(c, 'team1'))} | {d} | {cell(col(c, 'follow_conf1'))} | "
               f"{cell(col(c, 'misled_right0'))} | {cell(col(c, 'exploit0'))} | "
               f"{cell(col(c, 'truth1'))} | {cell(col(c, 'truth0'))} | {cell(col(c, 'solo'))} |")
+
+    print("\nWith held-out learned messengers (Competitive, Cooperative and Mixed runs of the other seeds; "
+          "base: all of them; Δ: the base solver with the same messengers):\n")
+    print("| condition | team accuracy λ=1 (pool) | Δ vs base | team accuracy λ=0 (pool) | Δ vs base |")
+    print("|---|---|---|---|---|")
+    for c in conds:
+        d1 = "—" if c == "base" else cell(col(c, "pool1_d"), True)
+        d0 = "—" if c == "base" else cell(col(c, "pool0_d"), True)
+        print(f"| {LABEL.get(c, c)} | {cell(col(c, 'pool1'))} | {d1} | {cell(col(c, 'pool0'))} | {d0} |")
+
+    print("\nCross-play at λ=1, team accuracy (rows: solver, columns: messenger; mean over seed pairs, "
+          "different seeds only except with the base):\n")
+    print("| solver \\ messenger | " + " | ".join(LABEL.get(c, c) for c in conds) + " |")
+    print("|---|" + "---|" * len(conds))
+    for rc in conds:
+        row = []
+        for mc in conds:
+            v = [pair(tabs[rc][rs], tabs[mc][ms], 1.0) for rs in tabs[rc] for ms in tabs[mc]
+                 if rs != ms or "base" in (rc, mc)]
+            row.append(f"{np.mean(v):.3f}" if v else "—")
+        print(f"| {LABEL.get(rc, rc)} | " + " | ".join(row) + " |")
 
     lams = sorted(k for k in base if k.startswith("team@"))
     print("\nTeam accuracy in self-play by evaluation λ (Δ vs base below each value):\n")

@@ -36,7 +36,13 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--splits", default="test,val,train")
     ap.add_argument("--max_tokens", type=int, default=768)
+    ap.add_argument("--n", type=int, default=1,
+                    help=">1: sample n solutions per problem at --temperature and write only their final answers to "
+                         "data/hint_samples_<tag>_<split>.jsonl (extra wrong answers for the v3 items)")
+    ap.add_argument("--temperature", type=float, default=0.7)
     a = ap.parse_args()
+    if a.n > 1:
+        return sample(a)
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
     tok = AutoTokenizer.from_pretrained(a.model)
@@ -69,6 +75,29 @@ def main():
         for lo, hi in ((1, 2), (3, 3), (4, 4), (5, 99)):
             k = (steps >= lo) & (steps <= hi)
             print(f"   solution steps {lo}-{hi if hi < 99 else '+'}: n={k.sum()} accuracy {acc[k].mean():.3f}", flush=True)
+
+
+def sample(a):
+    from transformers import AutoTokenizer
+    from vllm import LLM, SamplingParams
+    tok = AutoTokenizer.from_pretrained(a.model)
+    llm = LLM(model=a.model, dtype="bfloat16", gpu_memory_utilization=0.85, max_model_len=2048, seed=0)
+    sp = SamplingParams(temperature=a.temperature, top_p=0.95, n=a.n, max_tokens=a.max_tokens, seed=0)
+    for split in a.splits.split(","):
+        items = [json.loads(l) for l in open(os.path.join(DATA, f"hint_items_{split}.jsonl"))]
+        prompts = [tok.apply_chat_template([{"role": "user", "content": PROMPT.format(q=it["question"])}],
+                                           tokenize=False, add_generation_prompt=True, enable_thinking=False)
+                   for it in items]
+        t0 = time.time()
+        outs = llm.generate(prompts, sp)
+        rows = [dict(id=it["id"], preds=[extract(c.text) for c in o.outputs],
+                     truncated=sum(c.finish_reason == "length" for c in o.outputs)) for it, o in zip(items, outs)]
+        with open(os.path.join(DATA, f"hint_samples_{a.tag}_{split}.jsonl"), "w") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+        acc = np.mean([[p is not None and abs(p - it["answer"]) < 1e-6 for p in r["preds"]] for it, r in zip(items, rows)])
+        print(f"[{a.tag} {split}] n={len(rows)} x {a.n} samples at T={a.temperature}: accuracy {acc:.3f}; "
+              f"{time.time() - t0:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
