@@ -79,10 +79,12 @@ The small net (10 seeds) agrees on every sign; RESULTS.md has its tables.
 | Small network: 2 lineages × {exact, PPO} × 7 conditions × 15 seeds, plus adaptation follow-up | done |
 | Qwen3-0.6B: 47 runs (raw 16 + base, GS 20 + 4 bases, PPO 6) | done |
 | Partner-reliability sweep (LLM + small net) | done |
-| LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1 and λ = 0.7 (24 runs) | **running** (results to `runs/llm_adapt/`) |
+| LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1 and λ = 0.7 (24 runs) | runs done, analysis in progress (`runs/llm_adapt/`) |
+| LLM adaptation, reverse direction: the same endpoints fine-tuned 100 steps toward λ = 0 (12 runs) | **running** |
+| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | **designed; headroom probe next** |
 | Write-up in Overleaf | not started |
 
-Possible next steps are listed at the end of RESULTS.md and in the discussion notes: a larger model (Qwen3-1.7B), more seeds, a prompt-level probe, and an extension beyond matrix games.
+Next: the math hint game ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) carries the question beyond matrix games. Other possible steps are listed at the end of RESULTS.md: a larger model (Qwen3-1.7B), more seeds, a prompt-level probe.
 
 ---
 
@@ -91,6 +93,7 @@ Possible next steps are listed at the end of RESULTS.md and in the discussion no
     README.md            this file
     RESULTS.md           all results and tables (the document of record)
     planning/            original design note (2026-12-15) + analytic study of the game family
+    docs/                MATH_HINT_GAME.md: design of the math extension
     code/
       games.py           game family, payoffs, references (maximin, welfare, Nash), metrics   <- start here
       tests/             closed forms checked against brute force
