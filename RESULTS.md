@@ -110,9 +110,11 @@ Figures: `figs/smallnet_{gs,random}_{exact,ppo}/fig1..fig5`.
      .93–.95 (v1: .80–.89) with first-listed ≈ .5 and sharpness ≈ .93; v2 raw Cooperative s1 reaches .97 (v1: collapsed).
      All reported LLM numbers use v2 (`runs/llm_v2`); v1 runs stay in `runs/llm_v1` as a record.
 - Budget: 400 steps × 32 games (× 2 presentations × 2 seats) per condition; LoRA r=16 on all linear layers.
-- Runs: raw lineage (Base = untrained; Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2,10), general-sum lineage
-  (GS LoRA stage 400 steps per seed, then the same conditions + 10% cooperative, seeds 0,1,2,10), PPO robustness
-  (Competitive/Cooperative/Mixed from GS seeds 0,1). Seed 10 doubles as the held-out partner pool.
+- Runs (all finished 2026-12-16; 47 trained runs in `runs/llm_v2`): raw lineage (Base = untrained;
+  Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2,10 = 16), general-sum lineage (GS LoRA stage 400 steps
+  per seed × 4, then the same conditions + 10% cooperative, seeds 0,1,2,10 = 20), PPO robustness
+  (Competitive/Cooperative/Mixed from GS seeds 0,1 = 6). Seed 10 doubles as the held-out partner pool, so the
+  tables below report 3 evaluation seeds (2 for PPO).
 - v1 record (seeds 0–1, before the fix; λ=1 self-play S_C): raw Competitive .72/.69, Cooperative .94/.50 (collapse), Mixed
   .95/.91, Uniform .91/.84; GS-lineage seed 0 at step 300 (validation): Base .97, Competitive .68, Cooperative .98, Mixed .98,
   10% coop .95, Uniform .91 — the same direction as the small net, with a larger drop.
@@ -182,6 +184,59 @@ raised exploitability, mixed +0.043/+0.033 at base-level exploitability. The wel
 seats reappears (0.857 → 0.498, 0.795 → 0.231). The result is a property of the training signal's *objective*,
 not of the particular estimator.
 
+### From a random init: the positive transfer is real but it hides the same deficit
+
+The raw lineage starts from Qwen3-0.6B with no general-sum stage. Its base is one untrained model shared by
+every seed (`llm_eval_all.sh` copies `base/s0.npz` to the other seeds), so the base row has no variance by
+construction and the Δ intervals reflect only fine-tune variance.
+
+**Lineage `q06raw`** — 3 evaluation seeds [0, 1, 2]
+
+| condition | S_C λ=1 (self) | Δ vs base | S_C λ=1 (pool) | Δ vs base | S_C λ=1 conflict (pool) | exploitability λ=0 | P(welfare act) conflict λ=1 |
+|---|---|---|---|---|---|---|---|
+| Base | 0.520±0.000 | — | 0.671±0.000 | — | 0.731±0.000 | 0.225±0.000 | 0.506±0.000 |
+| Competitive | 0.744±0.025 | +0.224±0.025 | 0.773±0.014 | +0.101±0.014 | 0.621±0.029 | 0.056±0.047 | 0.193±0.079 |
+| Cooperative | 0.977±0.001 | +0.457±0.001 | 0.918±0.000 | +0.246±0.000 | 0.914±0.000 | 0.268±0.069 | 0.978±0.001 |
+| Mixed | 0.974±0.003 | +0.454±0.003 | 0.916±0.001 | +0.245±0.001 | 0.912±0.002 | 0.055±0.045 | 0.965±0.007 |
+| Uniform-λ | 0.960±0.023 | +0.439±0.023 | 0.909±0.010 | +0.238±0.010 | 0.900±0.017 | 0.055±0.015 | 0.902±0.043 |
+
+**This is the experiment that would be run by default, and on its face it confirms positive transfer:**
+competitive-only training raises cooperative-game coordination by +0.224±0.025, a large and highly significant
+gain. Two things show the gain is not what it looks like.
+
+1. **It is the smallest gain of any condition, and it stops at the level of safe play.** Competitive reaches
+   0.744 where Cooperative and Mixed reach 0.977/0.974 and even Uniform-λ reaches 0.960. On this test set,
+   playing the security strategy literally scores 0.690 (pure maximin) to 0.741 (mixed) at λ=1 — competitive
+   training lands at 0.744, i.e. exactly at the top of the "just read the payoffs and play safe" band and
+   nowhere near the 0.892 that merely best-responding to a uniform partner would give. Almost all of the +0.224
+   is the model learning to read a payoff matrix at all, not learning to coordinate.
+2. **On the games that test coordination, competitive training makes the model *worse than untrained*.** On the
+   conflict seats its S_C falls from the base's 0.731 to 0.621, and its rate of choosing the welfare action falls
+   from 0.506 (the untrained model is ≈ a coin flip there) to 0.193±0.079 — a competitive agent picks the welfare
+   action *less often than chance*. The aggregate improves while the thing the project is about gets worse.
+
+So the two lineages agree, and the random-init one explains why this question needs a competent base: measured
+against an incompetent starting point, "competition improves cooperation" is true in aggregate and false on every
+game where cooperation is actually at stake. Cooperative-only training again pays in exploitability (0.268±0.069
+at λ=0, the worst of any run in the study), and Mixed again buys the coordination without that cost
+(0.974±0.003 at exploitability 0.055±0.045).
+
+### Summary of the LLM study
+
+| claim | evidence |
+|---|---|
+| Competitive fine-tuning costs coordination from a competent base | Δ S_C λ=1 −0.124±0.031 self, −0.069±0.039 vs held-out pool (GS, 3 seeds) |
+| It is the objective, not extra training | Uniform-λ control +0.032±0.013 on the same budget |
+| It is the objective, not the estimator | PPO: −0.134 / −0.179 (2 seeds) |
+| Mechanism: safe play replaces welfare play | welfare action on conflict seats 0.833 → 0.389 (= safe play 17% → 61%) |
+| What competition buys is small | exploitability λ=0 only −0.018±0.015; maximin agreement at λ=0 unchanged |
+| Mixed training gets coordination at no security cost | 0.972±0.004 at exploitability 0.049±0.011 vs base 0.053±0.007 |
+| 5–10% cooperative games is a sufficient remedy | 10% coop +0.023±0.014 vs base, exploitability 0.043±0.023 |
+| Cooperative-only training is not an equilibrium | exploitability 0.131±0.077 (GS), 0.268±0.069 (raw) vs base 0.053 / 0.225 |
+| A random-init study would report the opposite | raw Competitive +0.224±0.025 overall, yet welfare action 0.506 → 0.193 |
+
+Figures: `figs/llm_v2_{q06raw,q06gs,q06gsppo}/fig1..fig5`. Full tables: `runs/llm_v2/_eval/summary.md`.
+
 ## How to reproduce
 
 ```bash
@@ -199,4 +254,6 @@ OMP_NUM_THREADS=1 $PY code/adapt_smallnet.py --src runs/smallnet_v1/gs_exact --o
 python3 code/adapt_table.py runs/smallnet_adapt/gs_exact
 # LLM (GPU): one job packs several runs on one GPU; specs/ hold one llm.py call per line
 code/submit_pack.sh specs/raw_s0.txt       # see specs/*.txt for every run of the study
+code/llm_eval_all.sh runs/llm_v2            # evaluate + summarize + figures for all three lineages
+/weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/llm_report.py runs/llm_v2/_eval  # write-up tables
 ```
