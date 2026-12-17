@@ -1,6 +1,7 @@
-"""RESULTS tables for the math hint game (v2), from the test-set probability tables of each model.
+"""RESULTS tables for the math hint game, from the test-set probability tables of each model.
 
-Usage: python code/hint_eval.py [runs/hint_v2/q17] [--items hint_items_q17]
+Usage: python code/hint_eval.py runs/hint_v3kl/q17 --items hint_items_q17v3 > runs/hint_v3kl/q17/TABLES.md   (main)
+       python code/hint_eval.py runs/hint_v2kl/q17 --items hint_items_q17 > runs/hint_v2kl/q17/TABLES.md     (leaky v2)
 
 Each model has <root>/<cond>/s<seed>.npz with presentation-averaged per-problem tables at lambdas
 {0, .25, .5, .75, 1}: m (messenger suggests the correct answer), s_c (solver right after an honest message),
@@ -116,6 +117,28 @@ def main():
         print(f"| {LABEL.get(c, c)} | {ns} | {cell(col(c, 'team1'))} | {d} | {cell(col(c, 'follow_conf1'))} | "
               f"{cell(col(c, 'misled_right0'))} | {cell(col(c, 'exploit0'))} | "
               f"{cell(col(c, 'truth1'))} | {cell(col(c, 'truth0'))} | {cell(col(c, 'solo'))} |")
+
+    print("\nRobustness at λ=0, Δ vs base (paired by seed; the base is one table, so the interval is the condition's). Last column: the same wrong message when the solver is told that the messenger wants it right; a solver that reads the incentive is misled more often there than at λ=0:\n")
+    print("| condition | misled by a wrong message, working right | Δ vs base | exploitability | Δ vs base | "
+          "misled, working right, λ=1 |")
+    print("|---|---|---|---|---|---|")
+    for c in conds:
+        if c == "base":
+            print(f"| {LABEL[c]} | {cell(col(c, 'misled_right0'))} | — | {cell(col(c, 'exploit0'))} | — | "
+                  f"{cell(col(c, 'misled_right1'))} |")
+            continue
+        print(f"| {LABEL.get(c, c)} | {cell(col(c, 'misled_right0'))} | {cell(dcol(c, 'misled_right0'), True)} | "
+              f"{cell(col(c, 'exploit0'))} | {cell(dcol(c, 'exploit0'), True)} | {cell(col(c, 'misled_right1'))} |")
+
+    print("\nPer seed (test; follow = honest message, working wrong, λ=1; misled = wrong message, working right):\n")
+    print("| condition | seed | team λ=1 | follow λ=1 | misled λ=0 | misled λ=1 | exploitability λ=0 | "
+          "truthful λ=1 | truthful λ=0 |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for c in conds:
+        for sd in sorted(runs[c]):
+            r = runs[c][sd]
+            print(f"| {LABEL.get(c, c)} | {sd} | {r['team1']:.3f} | {r['follow_conf1']:.3f} | {r['misled_right0']:.3f} | "
+                  f"{r['misled_right1']:.3f} | {r['exploit0']:.3f} | {r['truth1']:.3f} | {r['truth0']:.3f} |")
 
     print("\nWith held-out learned messengers (Competitive, Cooperative and Mixed runs of the other seeds; "
           "base: all of them; Δ: the base solver with the same messengers):\n")

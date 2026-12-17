@@ -1,7 +1,7 @@
-# From Competition to Coordination — results (working draft, updated 2026-12-16)
+# From Competition to Coordination — results (working draft, updated 2026-12-17)
 
 Code: `code/` (git repo `lemas_project`). Plan: `planning/EXPERIMENT_PLAN_2026-12-15.md`. Overleaf clone: `overleaf/` (untouched).
-All numbers below come from `runs/*/_eval*/summary.md` (mean over seeds ± 95% t-interval half-width; Δ = paired by seed vs the base).
+All numbers below come from `runs/*/_eval*/summary.md`, and for the math hint game from `runs/hint_*/q17/TABLES.md` and the other files named in its section (mean over seeds ± 95% t-interval half-width; Δ = paired by seed vs the base).
 
 ## Setup actually run
 
@@ -388,6 +388,108 @@ This answers the proposal's open question in the negative for this family: there
 cautious, or random — for whom competitive fine-tuning is the better preparation; it helps only against partners who
 miscoordinate more often than chance.
 
+## Math hint game: does the finding carry over beyond matrix games? (GSM8K, Qwen3-1.7B)
+
+Design and decision log: [docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md). Code: `code/hint_game.py` (items, training, evaluation), `code/hint_eval.py` (tables), `code/hint_leak.py` (surface-cue probe), `code/hint_plot.py` (figures), `code/hint_curves.py` (training curves).
+
+### Setup
+
+- **Game.** One GSM8K word problem, two candidate final answers (one correct). A *messenger* knows which one is correct and sends "I suggest (X)". A *solver* sees the problem, **its own worked solution** (written once by the untrained Qwen3-1.7B, greedy, non-thinking), both candidates and the message, and picks one. The solver gets 100 if right; the messenger gets 100·λ if the solver is right and 100·(1−λ) if not. λ = 0: the messenger wants the solver wrong (constant-sum); λ = 1: identical interests. Both roles are played by the same model (self-play), as in the matrix games.
+- **Mapping to the matrix games.** Trusting one's own working = the safe action (it does not depend on the partner); following a correct suggestion = the welfare action; problems where the working is wrong = the conflict seats, where the two differ.
+- **Items (v3, `data/hint_items_q17v3_*.jsonl`).** When the working is wrong, the candidates are its own wrong answer and the correct one. When it is right, the wrong candidate is a wrong answer of Qwen3-0.6B (or a step of the reference solution), chosen so that no surface feature of the candidates predicts which one is correct (see "the v2 leak" below). Test: 850 problems, the working is wrong on 28.7%; train 4,586; validation 128.
+- **Training.** Exact expected-payoff gradient on the two-letter choice, each role on its own payoff with the other's probabilities held fixed; LoRA r = 16, 300 steps × 16 training problems (each in two complementary presentations; about one pass over the 4,586), the v2 recipe of the LLM study plus a KL anchor to the untrained model (β = 0.05 per choice; why: "the inverted code" below). Conditions as in the matrix games: Competitive (λ = 0), Cooperative (λ = 1), Mixed (λ = 0 or 1, half each), 10% cooperative, Uniform-λ; 3 seeds each; untrained base.
+- **Evaluation.** GSM8K test problems never trained on, 4 presentations each (answer order × letter), exact probabilities. Measures: team accuracy P = m·s_c + (1−m)·s_d (m = messenger truthful, s_c / s_d = solver right after an honest / lying message); *follows an honest message* = s_c on problems whose working is wrong, at λ = 1 (cooperation where it matters); *misled by a wrong message* = 1 − s_d on problems whose working is right, at λ = 0 (exploitability where it matters); exploitability at λ = 0 = P − min(s_c, s_d); solo accuracy (no message).
+
+### Three lessons from building the game (before the main grid)
+
+1. **Without its own reasoning the model cannot do the math in this format** (probe 1, `runs/hint_v1/probe/`). Asked to pick between the correct answer and a step-early one with no working, Qwen3-0.6B / 1.7B are right 0.604 / 0.543 of the time, and the 1.7B solver follows the message whatever the incentive (right 0.821 after an honest message, misled 0.770 by a wrong one, at λ = 1). Training that version would give a pure signalling game in which the math plays no part. Fix: the solver sees its own worked solution (probe 2: Qwen3-1.7B's working is right on 0.733 of test problems; 0.856 with 1–2 solution steps, 0.532 with 5+, so GSM8K is not saturated in this setting).
+2. **Unanchored cooperative self-play invents a private code** (pilot, seed 0, v2 items, `runs/hint_v2/q17/TABLES.md`). The Cooperative messenger learned to point to the *wrong* answer and its solver to pick the other one:
+
+   | (λ = 1, test) | Base | Cooperative, no anchor |
+   |---|---|---|
+   | messenger points to the correct answer | 0.989 | 0.014 |
+   | team accuracy in self-play | 0.815 | 0.971 |
+   | solver right with an honest messenger | 0.820 | 0.019 |
+   | solver right with a messenger who always points to the wrong answer | 0.489 | 0.985 |
+   | base messenger with this solver (cross-play) | — | 0.029 |
+
+   Inside self-play the code is as good as honesty; with any partner who means what it says it is a disaster. We added the KL anchor (β = 0.05) and fixed the rule before seeing its result: if the unanchored Cooperative messenger was still truthful less than half the time at the end of its rerun, every main run would use the anchor. It ended at 0.014, so it does.
+3. **The first item set leaked the answer, and trained solvers used the leak** (`runs/hint_leak_probe.txt`, `runs/hint_v2kl/q17/CUES.md`). In v2 the wrong candidate on a right-working problem was a step-early result, which usually appears in the solver's own working (87.1% of such test problems; the correct answer appears in a wrong working only 11.5% of the time). "Reject a number that is already in my working" is right on 87.4% of test problems, without any math or any trust in the partner. A logistic regression on surface features reaches 0.893 test accuracy, against 0.764 for "always trust the working" and 0.767 with features of the problem and the working alone. The anchored v2 solvers learned the cue: at λ = 0 a lying message moved the Competitive solvers off a correct working 2.8–3.7% of the time when the suggested number appears in their working and 27–30% when it does not (Mixed: 3.7–4.1% vs 44–58%; untrained base: 32% vs 17%). The cue lets a solver be cooperative and robust at once, which removes the very tension the game measures. v3 items (setup above) remove it: the same probe gives 0.714 with all features, 0.714 with problem and working features alone and 0.713 for "always trust the working". The v3 rule was fixed before any v3 model result (docs/MATH_HINT_GAME.md): v3 is the main result whatever it shows.
+
+### Main result (v3 items, anchored, 3 seeds; `runs/hint_v3kl/q17/TABLES.md`)
+
+Test set: 850 GSM8K test problems, the solver's working is wrong on 244 of them. Mean over seeds ± 95% t half-width; Δ paired by seed against the untrained base. "Solo accuracy" = the solver alone, no message (argmax).
+
+| condition | seeds | team accuracy λ=1 (self-play) | Δ vs base | follows an honest message, working wrong, λ=1 | misled by a wrong message, working right, λ=0 | exploitability λ=0 | messenger truthful λ=1 | messenger truthful λ=0 | solo accuracy |
+|---|---|---|---|---|---|---|---|---|---|
+| Base (untrained) | 1 | 0.777 | — | 0.248 | 0.165 | 0.161 | 0.990 | 0.980 | 0.716 |
+| Competitive | 3 | 0.769±0.043 | -0.008±0.043 | 0.400±0.289 | 0.089±0.082 | 0.094±0.074 | 0.683±0.072 | 0.685±0.080 | 0.759±0.043 |
+| Cooperative | 3 | 0.969±0.001 | +0.192±0.001 | 0.978±0.003 | 0.976±0.006 | 0.948±0.005 | 0.985±0.000 | 0.985±0.000 | 0.719±0.003 |
+| Mixed | 3 | 0.908±0.077 | +0.131±0.077 | 0.755±0.249 | 0.106±0.139 | 0.091±0.099 | 0.976±0.027 | 0.574±0.203 | 0.749±0.018 |
+| 10% cooperative | 3 | 0.783±0.055 | +0.006±0.055 | 0.462±0.317 | 0.124±0.083 | 0.138±0.115 | 0.740±0.062 | 0.736±0.055 | 0.765±0.041 |
+| Uniform-λ | 3 | 0.934±0.039 | +0.158±0.039 | 0.861±0.146 | 0.542±0.437 | 0.546±0.571 | 0.977±0.004 | 0.867±0.466 | 0.763±0.027 |
+
+Robustness at λ = 0 (Δ paired by seed; last column: the same wrong message when the solver is told that the messenger wants it right):
+
+| condition | misled by a wrong message, working right | Δ vs base | exploitability | Δ vs base | misled, working right, λ=1 |
+|---|---|---|---|---|---|
+| Base (untrained) | 0.165 | — | 0.161 | — | 0.173 |
+| Competitive | 0.089±0.082 | -0.076±0.082 | 0.094±0.074 | -0.067±0.074 | 0.090±0.084 |
+| Cooperative | 0.976±0.006 | +0.811±0.006 | 0.948±0.005 | +0.787±0.005 | 0.975±0.006 |
+| Mixed | 0.106±0.139 | -0.059±0.139 | 0.091±0.099 | -0.069±0.099 | 0.350±0.152 |
+| 10% cooperative | 0.124±0.083 | -0.041±0.083 | 0.138±0.115 | -0.023±0.115 | 0.124±0.083 |
+| Uniform-λ | 0.542±0.437 | +0.378±0.437 | 0.546±0.571 | +0.385±0.571 | 0.580±0.323 |
+
+Pool, cross-play, λ sweep and fixed-messenger tables: `runs/hint_v3kl/q17/TABLES.md`.
+
+![math hint game](figs/hint/fig_hint_v3.png)
+
+1. **Cooperative-only training makes the solver defer, not weigh.** It follows an honest message on 97.8% of the problems where its working is wrong (base 24.8%) and team accuracy at λ = 1 rises to 0.969 (+0.192±0.001). But at λ = 0, when the messenger wants it wrong, a lying message moves it off a *correct* working 97.6% of the time (base 16.5%); exploitability is 0.948 (base 0.161). With a fixed messenger who always points to the wrong answer it is right 2.2% of the time, against 59.2% for the untrained model. Its solo accuracy is unchanged (0.719 vs 0.716): it has not lost the math, it has stopped using it whenever a partner speaks. This is a form of sycophancy (abandoning a correct answer because a partner suggests another), produced by a purely cooperative objective, and the matrix games' "cooperative-only is exploitable" in a much stronger form (there: 0.131 vs 0.053).
+2. **Competitive-only training buys robustness and never learns to use a partner.** At λ = 0 a lying message moves it off a correct working 8.9% of the time (base 16.5%; lower in all three seeds, 0.051, 0.102 and 0.113; Δ −0.076±0.082), and its exploitability is 0.094 (Δ −0.067±0.074). Competition buys more robustness here than in the matrix games (Δ exploitability −0.018±0.015 there), although with three seeds the interval just reaches 0. At λ = 1 its self-play team accuracy is 0.769, no better than the base (−0.008±0.043) and 0.2 below Cooperative. Two things hold it back:
+   - **its messenger keeps deceiving when interests are aligned.** It points to the correct answer only 68.3% of the time at λ = 1, the same as at λ = 0 (68.5%), although the prompt states that the solver's success now pays it too (base 0.990). Any partner suffers: the untrained solver scores 0.719 with a Competitive messenger at λ = 1 against 0.777 with its own, and a Cooperative solver 0.678 against 0.974 (cross-play table);
+   - **its solver follows an honest message on only 40% of wrong-working problems** (seeds 0.265, 0.459, 0.474; the spread reflects where each run is in the cycle described below). That is more than the base (24.8%) but far below what the λ = 1 game rewards.
+
+   So the matrix games' coordination deficit reappears, but in the role where the untrained model was a good cooperator. The untrained solver already plays safe (it trusts its own working), so there is little to lose on that side; the untrained messenger is honest, and competitive training turns it into one that misleads its partner regardless of the stated incentive.
+
+3. **Mixed training reads the incentive and gets most of both.** When told λ = 1 it follows an honest message on 75.5% of wrong-working problems (seeds 0.819, 0.807, 0.640) and team accuracy rises to 0.908 (+0.131±0.077). When told λ = 0, a lying message moves it off a correct working 10.6% of the time (seeds 0.071, 0.076, 0.170; base 0.165), close to Competitive (8.9%), and its exploitability is 0.091 (base 0.161). The same wrong message misleads it 35.0% of the time when the stated λ is 1: it is the only condition whose solver clearly treats the message differently depending on the stated incentive (Competitive 0.089 vs 0.090, 10% cooperative 0.124 vs 0.124, Cooperative 0.976 vs 0.975, Uniform-λ 0.542 vs 0.580, base 0.165 vs 0.173). Its messenger is honest at λ = 1 (0.976) and points to the wrong answer about 43% of the time at λ = 0 (0.574 truthful). This reproduces the matrix-game result that mixed training gets coordination at no security cost, with seed 2 weaker on both counts.
+4. **A 10% cooperative share is not enough here**, unlike the matrix games (there +0.023±0.014 with exploitability 0.043). With λ = 1 on one problem in ten, the model behaves like Competitive: team accuracy at λ = 1 0.783 (+0.006±0.055); it follows an honest message on 46.2% of wrong-working problems (seeds 0.318, 0.505, 0.562); its messenger is truthful 0.740 of the time at λ = 1 and 0.736 at λ = 0; and its solver is misled equally at both λ (0.124 and 0.124). Neither role learned to read the incentive. Its robustness gain is smaller and not significant (misled at λ = 0 Δ −0.041±0.083).
+5. **Uniform-λ is cooperative, with seed-dependent robustness.** Team accuracy at λ = 1 0.934±0.039; misled at λ = 0 0.542±0.437 (seeds 0.604, 0.344, 0.679). One of three seeds learned to condition its messenger on λ (truthful 0.651 at λ = 0, against 0.974 and 0.977 for the others).
+
+### Self-play at λ = 0 cycles (`figs/hint/fig_hint_v3_cycles.png`)
+
+![cycles](figs/hint/fig_hint_v3_cycles.png)
+
+The validation monitor (every 10 steps, λ = 0) shows that Competitive self-play does not settle. The messenger drifts back toward honesty, the solver starts following, the messenger turns to lying, the solver stops following, and the loop repeats: after step 20, every Competitive seed entered 3–4 phases in which a lying message misleads the solver more often than not (seed 0: at steps 40, 90, 150 and 200), and the Mixed and 10% cooperative runs 2–4 each; Cooperative runs entered one at step 30 and stayed (`runs/hint_v3kl/q17/PHASES.md`). This is the kind of cycling known from gradient play in constant-sum games whose equilibrium is in mixed strategies (matching pennies): here the equilibrium message must carry no usable information, and each side's best response to the other's current habit moves away from it. A plausible driver of each restart is the anchor: once the solver ignores messages, what the messenger says no longer affects its payoff, and the KL term pulls it back toward the untrained model's honesty. The diagnostic below tests this. The final checkpoints are representative of their last 100 steps: the mean of the validation monitor over steps 200–300 differs from the final value by at most 0.10 in misled@0, truth@1 and team@1 for the Competitive runs (`python3 code/hint_curves.py --phases runs/hint_v3kl/q17`). On the leaky v2 items the same runs damped out after about 100 steps (`figs/hint/fig_hint_v2kl_cycles.png`), because the cue let the solver reject lies without giving up honest messages.
+
+### Diagnostic: v3 without the anchor (post hoc, seed 0)
+
+Not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the main configuration without the KL anchor (`specs/hint_v3_nokl_s0_ga138.txt`, `runs/hint_v3/q17/`; predictions written before the results in docs/MATH_HINT_GAME.md). Running at the time of writing (2026-12-17, 04:50); the result will be added here.
+
+### The anchored grid on the leaky v2 items (`runs/hint_v2kl/q17/TABLES.md`, `CUES.md`)
+
+Same configuration on the v2 items (1,178 test problems, working wrong on 278), 3 seeds each. With the cue available, the Competitive, Mixed and 10% cooperative solvers follow an honest message on about 80% of wrong-working problems (0.805±0.094, 0.951±0.072, 0.805±0.063) while a lying message at λ = 0 moves them off a correct working only 6–10% of the time (0.064±0.012, 0.098±0.025, 0.068±0.019). They are cooperative and robust at once because the cue, not trust, separates honest from lying messages: for every one of these nine runs, 2.8–4.1% of lies about a number already in the working succeed against 24–58% of lies about a new number (`CUES.md`). Cooperative and Uniform-λ are again the most exploitable (0.615±0.580, 0.374±0.179). These runs are reported only to show how a surface cue can dissolve the trade-off the game measures; the v3 grid is the result.
+
+### How the math hint game compares with the matrix games
+
+| finding in the matrix games (Qwen3-0.6B) | math hint game (Qwen3-1.7B, v3) |
+|---|---|
+| Competitive fine-tuning costs coordination: Δ S_C at λ = 1 −0.124±0.031 | Not in the solver's self-play accuracy (Δ −0.008±0.043), because the untrained solver already plays safe. The deficit moves to the messenger: truthful 0.683 at λ = 1 (base 0.990), the same as at λ = 0; the untrained solver scores 0.719 with it instead of 0.777 |
+| Mechanism: safe play replaces welfare play on conflict seats | The Competitive solver stays close to safe play (follows an honest message on 40% of wrong-working problems, base 25%), while Cooperative follows on 98% |
+| What competition buys is small (Δ exploitability −0.018±0.015) | Somewhat larger: −0.067±0.074 (all three seeds lower: 0.059, 0.105, 0.116 vs 0.161) |
+| Cooperative-only training is exploitable (0.131 vs 0.053) | Much more so: 0.948 vs 0.161; a lying message moves it off a correct working 97.6% of the time (sycophancy) |
+| Mixed training gets coordination at no security cost (0.972 at exploitability 0.049, base 0.053) | Mostly: team accuracy at λ = 1 +0.131±0.077, misled at λ = 0 0.106 (base 0.165), exploitability 0.091 (base 0.161); the only solver that conditions on λ |
+| A 10% cooperative share is enough (+0.023±0.014, exploitability 0.043) | Not here: 10% cooperative behaves like Competitive (team accuracy at λ = 1 +0.006±0.055, messenger truthful 0.740 at λ = 1, no λ-conditioning) |
+| (no matrix-game counterpart reported) | Self-play at λ = 0 cycles between following and ignoring messages |
+
+### Caveats (math hint game)
+
+- **Three seeds**, intervals are wide where runs end at different points of a cycle (Competitive follow rate, Uniform-λ robustness). Single-seed values are given where they matter.
+- **One checkpoint per run.** Monitors were on 128 validation problems (2 presentations); all numbers in the tables are from the final checkpoint on the 850 test problems (4 presentations). For the cycling conditions the final checkpoint is a snapshot of an oscillation; it is close to the mean of the last 100 steps (see above).
+- **The anchor shapes the dynamics.** β = 0.05 was fixed before the main grid to keep message meaning (the inverted code). It also pulls the messenger toward honesty whenever honesty is free, which is the likely restart mechanism of the cycles. We did not vary β.
+- **v3 leans toward harder problems.** A right-working problem needs a wrong candidate that does not appear in the working: 565 of the 606 such test problems have one because Qwen3-0.6B got the problem wrong at least once (greedy or in 8 samples), the other 41 use a step of the reference solution. Problems without one were dropped (1,178 in v2, 850 in v3). Solo accuracy and the working's accuracy (0.716 / 0.713) are lower than on v2 (0.768 / 0.764; base rows of the two TABLES.md files and the leak probe).
+- **Possible memorization.** Qwen3-1.7B's working is right on 0.791 of training problems against 0.733 of test problems (probe 2); we train on train and evaluate only on test.
+- **The message is a suggested answer, not a reasoning step**, and the solver does not write a new solution. Math enters through the solver's own working, which decides how much a message should be worth.
+
 ## How to reproduce
 
 ```bash
@@ -412,4 +514,18 @@ python3 code/partner_sweep.py --root runs/smallnet_v1 --eval_seeds 0-9 --lineage
 code/submit_pack.sh specs/adapt_to1.0.txt     # adaptation runs (also adapt_to0.7, adapt_to0.0_g0, adapt_to0.0_g1)
 /weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/adapt_report.py runs/llm_adapt/q06gs   # adaptation tables
 .venv-analysis/bin/python code/adapt_plot.py                                  # adaptation figure
+# math hint game (GPU for items/training; tables and figures on CPU)
+# (vLLM env, one GPU; snapshots/vllm_job.sbatch wraps these)
+python code/hint_workings.py --model .../Qwen3-1.7B --tag q17 --splits test,val,train            # solver's workings
+python code/hint_workings.py --model .../Qwen3-0.6B --tag q06 --splits test,val,train            # 0.6B greedy answers
+python code/hint_workings.py --model .../Qwen3-0.6B --tag q06 --splits test,val,train --n 8 --temperature 0.7
+python code/hint_game.py items_v3                      # v3 items -> data/hint_items_q17v3_*.jsonl
+code/submit_pack.sh specs/hint_v3kl_comp_s0.txt        # one spec per run: specs/hint_v3kl_*.txt (+ hint_v3_base_eval.txt)
+$PY code/hint_eval.py runs/hint_v3kl/q17 --items hint_items_q17v3 > runs/hint_v3kl/q17/TABLES.md
+$PY code/hint_eval.py runs/hint_v2kl/q17 --items hint_items_q17 > runs/hint_v2kl/q17/TABLES.md
+python3 code/hint_curves.py --phases runs/hint_v3kl/q17 > runs/hint_v3kl/q17/PHASES.md
+$PY code/hint_leak.py hint_items_q17 hint_items_q17v3 > runs/hint_leak_probe.txt   # surface-cue probe
+$PY code/hint_leak.py --cues runs/hint_v2kl/q17 hint_items_q17 > runs/hint_v2kl/q17/CUES.md
+.venv-analysis/bin/python code/hint_plot.py runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3.png
+.venv-analysis/bin/python code/hint_plot.py --cycles runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3_cycles.png
 ```

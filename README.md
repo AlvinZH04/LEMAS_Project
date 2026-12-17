@@ -70,9 +70,29 @@ Qwen3-0.6B, GS lineage, 3 evaluation seeds, λ = 1 unless stated (mean ± 95% t-
 
 The small net (10 seeds) agrees on every sign; RESULTS.md has its tables.
 
+### Beyond matrix games: the math hint game (Qwen3-1.7B on GSM8K, 3 seeds; RESULTS.md, "Math hint game")
+
+A messenger who knows the answer to a GSM8K problem suggests one of two candidates; a solver who sees its own worked solution picks one. λ = 0: the messenger wants the solver wrong; λ = 1: both want it right. Trusting one's own working is the safe action, following a correct suggestion the cooperative one. Test set: 850 problems, the working is wrong on 244 (`runs/hint_v3kl/q17/TABLES.md`):
+
+| condition | team accuracy λ=1 | Δ vs base | follows an honest message (working wrong, λ=1) | misled by a lie (working right, λ=0) | messenger truthful λ=1 |
+|---|---|---|---|---|---|
+| Base (untrained) | 0.777 | — | 0.248 | 0.165 | 0.990 |
+| Competitive | 0.769±0.043 | -0.008±0.043 | 0.400±0.289 | 0.089±0.082 | 0.683±0.072 |
+| Cooperative | 0.969±0.001 | +0.192±0.001 | 0.978±0.003 | 0.976±0.006 | 0.985±0.000 |
+| Mixed | 0.908±0.077 | +0.131±0.077 | 0.755±0.249 | 0.106±0.139 | 0.976±0.027 |
+| 10% cooperative | 0.783±0.055 | +0.006±0.055 | 0.462±0.317 | 0.124±0.083 | 0.740±0.062 |
+| Uniform-λ | 0.934±0.039 | +0.158±0.039 | 0.861±0.146 | 0.542±0.437 | 0.977±0.004 |
+
+9. **Cooperative-only training makes the solver defer, not weigh** (a form of sycophancy): a lie moves it off a correct working 97.6% of the time, against 16.5% for the untrained model.
+10. **Competitive-only training makes the solver somewhat harder to fool (all three seeds; the interval just reaches 0), but the model stops being a useful partner.** Its messenger keeps misleading when interests are aligned (truthful 68% at λ = 1, untrained 99%), and the team gains nothing at λ = 1. The deficit appears in the messenger, the role where the untrained model was a good cooperator; the untrained solver already plays safe.
+11. **Mixed training reads the incentive.** It is cooperative at λ = 1, about as hard to fool as Competitive at λ = 0, and its solver is the only one that treats the same message differently depending on the stated λ.
+12. **Unlike in the matrix games, a 10% cooperative share is not enough.** It behaves like Competitive.
+13. **Competitive self-play cycles** between following and ignoring messages (3–4 times in 300 steps; Mixed and 10% cooperative runs 2–4 times).
+14. **Three lessons from building the game.** Without its own working the model cannot do the math in this format. Unanchored cooperative self-play invented an inverted code, so every run keeps a KL anchor to the untrained model. The first items leaked the answer through a surface cue that trained solvers learned to use, so the main items were rebuilt without it and checked by `code/hint_leak.py`.
+
 ---
 
-## Status (2026-12-16)
+## Status (2026-12-17)
 
 | item | state |
 |---|---|
@@ -81,10 +101,10 @@ The small net (10 seeds) agrees on every sign; RESULTS.md has its tables.
 | Qwen3-0.6B: 47 runs (raw 16 + base, GS 20 + 4 bases, PPO 6) | done |
 | Partner-reliability sweep (LLM + small net) | done |
 | LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1, 0.7 and 0 (36 runs) | done (`runs/llm_adapt/`, figure `figs/llm_adapt/`) |
-| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | probe 1 (answer letter only, no reasoning): both models near chance alone, version not used; probe 2 (the solver's own worked solution) **running** |
+| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | done: anchored v3 grid (5 conditions × 3 seeds, `runs/hint_v3kl/`), the leaky v2 grid for comparison (`runs/hint_v2kl/`), probes and pilots; a post-hoc diagnostic without the anchor (seed 0) is running |
 | Write-up in Overleaf | not started |
 
-Next: the math hint game ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) carries the question beyond matrix games. Other possible steps are listed at the end of RESULTS.md: a larger model (Qwen3-1.7B), more seeds, a prompt-level probe.
+Next: the write-up. Possible further steps: more seeds for the math hint game (intervals are wide where runs end at different points of a cycle), a fully generative version of the hint game (partial-step hints, a solver that writes its own reasoning), and a prompt-level probe.
 
 ---
 
@@ -108,17 +128,25 @@ Next: the math hint game ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) carr
       llm_eval_all.sh    evaluate + summarize + plot all LLM lineages
       adapt_report.py, adapt_plot.py   LLM adaptation tables and figure (from the training monitors)
       hint_game.py, hint_workings.py   math hint game: items, prompts, probe, training (docs/MATH_HINT_GAME.md)
+      hint_eval.py       math hint game tables (TABLES.md) from the test-set probability tables
+      hint_leak.py       surface-cue probe for hint-game items; --cues: do trained solvers use the v2 cue?
+      hint_plot.py       math hint game figures (main figure; --cycles: training dynamics)
+      hint_curves.py     training-monitor curves of hint-game runs; --phases: cycle count
       llm_pack.sbatch, submit_pack.sh, a100_srun.sh, env_gpu.sh, taskset_safe.sh   cluster launch scripts
     specs/               one llm.py command per line, for every LLM run that was launched
     runs/llm_v2/         LLM probability tables (*.npz), run configs (*.json), _eval/, _partner_sweep/
     runs/smallnet_v1/    small-net evaluation outputs (_eval_exact/, _eval_ppo/, _partner_sweep/)
     runs/llm_probe/      untrained-model readout probe (0.6B and 1.7B)
     runs/llm_adapt/      adaptation follow-up: run configs + monitor curves (*.json)
-    runs/hint_v1/        math hint game outputs (probe tables)
+    runs/hint_v1/        math hint game, probe 1 (answer letter only)
+    runs/hint_v2/        math hint game, v2 items, unanchored pilot (seed 0; the "inverted code")
+    runs/hint_v2kl/      math hint game, v2 items (leaky), anchored grid: 15 runs, TABLES.md, CUES.md
+    runs/hint_v3kl/      math hint game, v3 items, anchored grid: the main math-game result (TABLES.md)
+    runs/hint_leak_probe.txt   surface-cue probe of the v2 and v3 items
     data/                GSM8K (public) and the hint-game items built from it
     figs/                all figures
 
-Not in the repo: the LoRA adapters (2.7 GB) and the small-net per-run tables (113 MB). Every LLM number can be re-derived from what is here; for the small net, the stored evaluation outputs reproduce its summary tables, but re-running its evaluation or partner sweep needs the per-run tables (on the cluster, or regenerate them with `code/smallnet.py`). The adapters are needed only to continue training.
+Not in the repo: the LoRA adapters (about 6 GB) and the small-net per-run tables (113 MB). Every LLM number can be re-derived from what is here; for the small net, the stored evaluation outputs reproduce its summary tables, but re-running its evaluation or partner sweep needs the per-run tables (on the cluster, or regenerate them with `code/smallnet.py`). The adapters are needed only to continue training.
 
 ---
 

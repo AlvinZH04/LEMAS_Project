@@ -1,0 +1,40 @@
+
+hint_items_q17: train 6508, test 1178 (working right 0.764)
+  trust the working (no cue): 0.764; majority: 0.764
+  logistic regression,  6 features (problem and working only): test accuracy 0.767, AUC 0.679
+  logistic regression, 14 features (all, incl. the candidates): test accuracy 0.893, AUC 0.959
+  single features (test): share among working right / working wrong; best one-feature rule accuracy
+    other in working                       0.871 / 0.115   rule 0.874
+    other in problem                       0.000 / 0.065   rule 0.779
+    final in problem                       0.059 / 0.101   rule 0.743
+    other larger                           0.489 / 0.590   rule 0.530
+    log ratio other/final                  mean -0.00 / 0.10   AUC 0.461
+    other round (x10)                      0.422 / 0.356   rule 0.525
+    final round (x10)                      0.370 / 0.450   rule 0.587
+    other multiple of final                0.237 / 0.162   rule 0.621
+    final multiple of other                0.209 / 0.140   rule 0.638
+    other one step from shown numbers      0.994 / 0.647   rule 0.843
+    final one step from problem numbers    0.192 / 0.320   rule 0.693
+    log working length                     mean 5.62 / 5.74   AUC 0.429
+    numbers in working                     mean 7.27 / 7.63   AUC 0.465
+    log problem length                     mean 5.35 / 5.58   AUC 0.335
+
+hint_items_q17v3: train 4586, test 850 (working right 0.713)
+  trust the working (no cue): 0.713; majority: 0.713
+  logistic regression,  6 features (problem and working only): test accuracy 0.714, AUC 0.630
+  logistic regression, 14 features (all, incl. the candidates): test accuracy 0.714, AUC 0.631
+  single features (test): share among working right / working wrong; best one-feature rule accuracy
+    other in working                       0.000 / 0.000   rule 0.713
+    other in problem                       0.000 / 0.000   rule 0.713
+    final in problem                       0.050 / 0.066   rule 0.696
+    other larger                           0.619 / 0.619   rule 0.551
+    log ratio other/final                  mean 0.29 / 0.19   AUC 0.504
+    other round (x10)                      0.417 / 0.377   rule 0.524
+    final round (x10)                      0.391 / 0.463   rule 0.567
+    other multiple of final                0.158 / 0.164   rule 0.647
+    final multiple of other                0.087 / 0.115   rule 0.684
+    other one step from shown numbers      0.602 / 0.602   rule 0.544
+    final one step from problem numbers    0.168 / 0.275   rule 0.672
+    log working length                     mean 5.69 / 5.71   AUC 0.492
+    numbers in working                     mean 7.67 / 7.55   AUC 0.514
+    log problem length                     mean 5.41 / 5.56   AUC 0.389

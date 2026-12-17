@@ -146,8 +146,8 @@ def build_items_v2(tag):
 def build_items_v3(tag="q17", alt="q06"):
     """v3 items: as v2, but the candidate the working does not end on (the "other" candidate) carries no surface
     cue about which one is correct. v2 leaked: its step-early wrong answer appeared in a correct working 87% of
-    the time, the correct answer in a wrong working 10%, so "reject numbers already in my working, follow new
-    ones" was right on 88% of test problems (code/hint_leak.py).
+    the time, the correct answer in a wrong working 12%, so "reject numbers already in my working, follow new
+    ones" was right on 87% of test problems (code/hint_leak.py).
       working wrong: candidates = its own wrong answer and the correct answer; dropped if the correct answer
         appears in the working or the problem text.
       working right: the wrong candidate is a wrong final answer of the weaker model <alt> (greedy first, then
