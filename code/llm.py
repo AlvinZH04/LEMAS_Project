@@ -222,11 +222,11 @@ def eval_tables(pol, style, bs, n_games=None, lambdas=None, presentations=None, 
         dict(letter_mass=float(np.mean(masses)), first_listed_rate=float(np.mean(pos_bias)))
 
 
-def quick_monitor(pol, style, bs, n=200):
+def quick_monitor(pol, style, bs, n=200, lams=(0.0, 0.5, 1.0)):
     A, C = G.val_set()
     A, C = A[:n], C[:n]
     out = {}
-    for lam in (0.0, 0.5, 1.0):
+    for lam in lams:
         U1, U2 = G.payoffs(A, C, lam)
         (o1, x1), (o2, x2) = views_for(U1, U2)
         ps, qs, ms = [], [], []
@@ -287,7 +287,7 @@ def train(a):
     for step in range(a.steps + 1):
         if step % a.monitor_every == 0 or step == a.steps:
             pol.model.eval()
-            m = quick_monitor(pol, a.style, a.eval_bs)
+            m = quick_monitor(pol, a.style, a.eval_bs, lams=tuple(float(x) for x in a.monitor_lams.split(",")))
             m.update(step=step, secs=round(time.time() - t0, 1))
             log.append(m)
             print(json.dumps(m), flush=True)
@@ -371,8 +371,10 @@ def train(a):
     pol.model.eval()
     adir = a.out + "_adapter"
     pol.model.save_pretrained(adir)
-    tables, diag = eval_tables(pol, a.style, a.eval_bs)
-    np.savez(a.out + ".npz", **tables)
+    diag = {}
+    if a.final_eval:
+        tables, diag = eval_tables(pol, a.style, a.eval_bs)
+        np.savez(a.out + ".npz", **tables)
     meta = vars(a).copy()
     meta.update(curve=log, secs=round(time.time() - t0, 1), **diag)
     with open(a.out + ".json", "w") as f:
@@ -464,6 +466,8 @@ def main():
     ap.add_argument("--ppo_k", type=int, default=4)
     ap.add_argument("--ppo_epochs", type=int, default=2)
     ap.add_argument("--monitor_every", type=int, default=100)
+    ap.add_argument("--monitor_lams", default="0,0.5,1", help="validation lambdas tracked by the training monitor")
+    ap.add_argument("--final_eval", type=int, default=1, help="0: skip the test-set tables at the end (curve-only runs)")
     ap.add_argument("--warmup", type=int, default=0)
     ap.add_argument("--lr_sched", default="const", choices=["const", "cosine"])
     ap.add_argument("--lr_min_frac", type=float, default=0.1)
