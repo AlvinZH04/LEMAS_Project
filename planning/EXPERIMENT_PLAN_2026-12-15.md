@@ -1,3 +1,5 @@
+> **Historical design note (2026-12-15).** Everything below was written before any run. For what was actually run and found, see [`RESULTS.md`](../RESULTS.md) and [`README.md`](../README.md).
+
 # From Competition to Coordination — experiment plan (draft for discussion, 2026-12-15)
 
 Source: Overleaf 6b05e97de84a3d5536737406 (`overleaf/neurips_2025.tex`, commit ed781cc), cloned to `lemas_project/overleaf`.

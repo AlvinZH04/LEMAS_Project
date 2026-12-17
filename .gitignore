@@ -7,9 +7,12 @@ runs/**/*_adapter/
 runs/smallnet_v1/*/
 runs/smallnet_adapt/*/
 !runs/smallnet_v1/_eval*/
+!runs/smallnet_v1/_partner_sweep/
 !runs/smallnet_adapt/_eval*/
 runs/llm_v1/
 __pycache__/
 *.pyc
 logs/
 .venv-analysis/
+# smoke-test leftovers
+runs/_smoke*/

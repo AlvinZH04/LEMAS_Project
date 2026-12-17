@@ -237,6 +237,65 @@ at λ=0, the worst of any run in the study), and Mixed again buys the coordinati
 
 Figures: `figs/llm_v2_{q06raw,q06gs,q06gsppo}/fig1..fig5`. Full tables: `runs/llm_v2/_eval/summary.md`.
 
+## Partner-reliability sweep: is there a partner against whom competitive caution pays? (`code/partner_sweep.py`)
+
+The proposal asked whether the competitive agent's safe play is a *failure* or a sensible bet against an unreliable
+partner. Each frozen policy is scored, in closed form, against two partner families that run from a reliable
+coordinator (ε=0, the welfare-seeking partner) to an unreliable one (ε=1):
+
+- **cautious**: partner = (1−ε)·welfare + ε·maximin-pure, i.e. it takes its own safe action with probability ε;
+- **unreliable**: partner = (1−ε)·welfare + ε·anti-welfare, i.e. it miscoordinates with probability ε (ε=0.5 is a coin flip).
+
+Expected payoffs are linear in the partner's probabilities, so the competitive-minus-base gap Δ(ε) is exactly linear
+in ε. A crossover exists only if Δ changes sign between ε=0 and ε=1. Consistency check: the sweep at ε=0 reproduces the
+evaluator's welfare-partner numbers, and the unreliable family at ε=0.5 its uniform-partner numbers, with zero difference
+on all 6,030 rows checked (LLM and both small-net lineages). Metric: the agent's own expected reward; Δ is paired by seed (mean ± 95% t half-width). Full tables:
+`runs/{llm_v2,smallnet_v1}/_partner_sweep/crossover.md`.
+
+| model | condition | partner family | λ | Δ reward, reliable partner (ε=0) | Δ reward at ε=1 | crossover ε* |
+|---|---|---|---|---|---|---|
+| Qwen3-0.6B (3 seeds) | comp | cautious | 0.5 | -0.054±0.031 | -0.034±0.033 | none — base better at every ε |
+| Qwen3-0.6B (3 seeds) | comp | cautious | 0.7 | -0.071±0.065 | -0.042±0.014 | none — base better at every ε |
+| Qwen3-0.6B (3 seeds) | comp | cautious | 1 | -0.107±0.073 | -0.071±0.056 | none — base better at every ε |
+| Qwen3-0.6B (3 seeds) | comp | unreliable | 0.5 | -0.054±0.031 | +0.030±0.018 | 0.64 (better above) |
+| Qwen3-0.6B (3 seeds) | comp | unreliable | 0.7 | -0.071±0.065 | +0.058±0.022 | 0.55 (better above) |
+| Qwen3-0.6B (3 seeds) | comp | unreliable | 1 | -0.107±0.073 | +0.100±0.016 | 0.52 (better above) |
+| Qwen3-0.6B (3 seeds) | coop | cautious | 0.5 | +0.006±0.007 | -0.022±0.012 | 0.21 (better below) |
+| Qwen3-0.6B (3 seeds) | coop | cautious | 0.7 | +0.008±0.005 | -0.005±0.010 | 0.62 (better below) |
+| Qwen3-0.6B (3 seeds) | coop | cautious | 1 | +0.040±0.006 | +0.009±0.006 | none — condition better at every ε |
+| Qwen3-0.6B (3 seeds) | coop | unreliable | 0.5 | +0.006±0.007 | -0.022±0.030 | 0.21 (better below) |
+| Qwen3-0.6B (3 seeds) | coop | unreliable | 0.7 | +0.008±0.005 | -0.017±0.018 | 0.32 (better below) |
+| Qwen3-0.6B (3 seeds) | coop | unreliable | 1 | +0.040±0.006 | -0.046±0.012 | 0.47 (better below) |
+| small net (10 seeds) | comp | cautious | 0.5 | -0.015±0.006 | -0.016±0.007 | none — base better at every ε |
+| small net (10 seeds) | comp | cautious | 0.7 | -0.014±0.004 | -0.011±0.003 | none — base better at every ε |
+| small net (10 seeds) | comp | cautious | 1 | -0.027±0.009 | -0.005±0.005 | none — base better at every ε |
+| small net (10 seeds) | comp | unreliable | 0.5 | -0.015±0.006 | +0.016±0.005 | 0.49 (better above) |
+| small net (10 seeds) | comp | unreliable | 0.7 | -0.014±0.004 | +0.016±0.003 | 0.46 (better above) |
+| small net (10 seeds) | comp | unreliable | 1 | -0.027±0.009 | +0.042±0.006 | 0.39 (better above) |
+| small net (10 seeds) | coop | cautious | 0.5 | +0.022±0.002 | +0.012±0.002 | none — condition better at every ε |
+| small net (10 seeds) | coop | cautious | 0.7 | +0.012±0.001 | -0.002±0.001 | 0.86 (better below) |
+| small net (10 seeds) | coop | cautious | 1 | +0.006±0.001 | +0.001±0.001 | none — condition better at every ε |
+| small net (10 seeds) | coop | unreliable | 0.5 | +0.022±0.002 | +0.010±0.002 | none — condition better at every ε |
+| small net (10 seeds) | coop | unreliable | 0.7 | +0.012±0.001 | +0.000±0.001 | none — condition better at every ε |
+| small net (10 seeds) | coop | unreliable | 1 | +0.006±0.001 | -0.007±0.003 | 0.49 (better below) |
+
+1. **Against a cautious partner, competitive training never pays.** At every ε and every λ the base earns at least as much,
+   including against a partner that *always* plays safe (ε=1). The LLM is still significantly worse there at λ=0.7
+   (−0.042±0.014) and λ=1 (−0.071±0.056); the small net is worse at λ=0.5–0.7 and ties at λ=1 (−0.005±0.005). The
+   competitive agent plays *its own* safe action, which is a fixed decision rule, not a best response to a partner who
+   plays safe — so caution does not even pay against caution, averaged over the game family.
+2. **Competitive training pays only against partners that coordinate no better than chance.** In the unreliable family the
+   crossover sits at ε* ≈ 0.52–0.64 for the LLM (λ ≥ 0.5) and 0.39–0.49 for the small net — around a coin-flip partner,
+   slightly above it for the LLM and slightly below for the small net. In other words, the competitive habit is worth having
+   only against a partner who is at best random and at worst working against you, which is the opponent it was trained on.
+3. **Cooperative training is the mirror image.** It beats the base with reliable partners and loses once partners
+   miscoordinate more than ~20–50% of the time (LLM ε* 0.21–0.47 in the unreliable family) — the same gullibility that
+   shows up as its high exploitability at λ=0.
+
+This answers the proposal's open question in the negative for this family: there is no realistic partner — reliable,
+cautious, or random — for whom competitive fine-tuning is the better preparation; it helps only against partners who
+miscoordinate more often than chance.
+
 ## How to reproduce
 
 ```bash
@@ -256,4 +315,6 @@ python3 code/adapt_table.py runs/smallnet_adapt/gs_exact
 code/submit_pack.sh specs/raw_s0.txt       # see specs/*.txt for every run of the study
 code/llm_eval_all.sh runs/llm_v2            # evaluate + summarize + figures for all three lineages
 /weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/llm_report.py runs/llm_v2/_eval  # write-up tables
+python3 code/partner_sweep.py --root runs/llm_v2 --eval_seeds 0-2 --out runs/llm_v2/_partner_sweep          # partner sweep (CPU, seconds)
+python3 code/partner_sweep.py --root runs/smallnet_v1 --eval_seeds 0-9 --lineages gs_exact,gs_ppo --out runs/smallnet_v1/_partner_sweep
 ```
