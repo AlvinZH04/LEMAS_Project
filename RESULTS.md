@@ -231,7 +231,7 @@ at λ=0, the worst of any run in the study), and Mixed again buys the coordinati
 | Mechanism: safe play replaces welfare play | welfare action on conflict seats 0.833 → 0.389 (= safe play 17% → 61%) |
 | What competition buys is small | exploitability λ=0 only −0.018±0.015; maximin agreement at λ=0 unchanged |
 | Mixed training gets coordination at no security cost | 0.972±0.004 at exploitability 0.049±0.011 vs base 0.053±0.007 |
-| 5–10% cooperative games is a sufficient remedy | 10% coop +0.023±0.014 vs base, exploitability 0.043±0.023 |
+| A 10% cooperative share is a sufficient remedy | 10% coop +0.023±0.014 vs base, exploitability 0.043±0.023 (5% was tested only in the small net, where it also sufficed) |
 | Cooperative-only training is not an equilibrium | exploitability 0.131±0.077 (GS), 0.268±0.069 (raw) vs base 0.053 / 0.225 |
 | A random-init study would report the opposite | raw Competitive +0.224±0.025 overall, yet welfare action 0.506 → 0.193 |
 
