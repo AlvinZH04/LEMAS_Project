@@ -1,0 +1,1 @@
+{"cond": "base", "seed": 0, "init": "random", "signal": "exact", "steps": 300, "gs_steps": 3000, "batch": 512, "hidden": 128, "lr": 0.001, "entropy": 0.01, "clip": 0.2, "ppo_epochs": 4, "ppo_mb": 256, "monitor_every": 100}

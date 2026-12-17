@@ -1,6 +1,14 @@
 overleaf/
 runs/**/*.pt
 runs/**/adapter*/
+# LoRA adapters: 2.7 GB, needed only to resume/extend a run, not to re-derive any number
+runs/**/*_adapter/
+# small-net per-run tables: 663 files / 113 MB; its evaluated output (_eval_exact) is kept
+runs/smallnet_v1/*/
+runs/smallnet_adapt/*/
+!runs/smallnet_v1/_eval*/
+!runs/smallnet_adapt/_eval*/
+runs/llm_v1/
 __pycache__/
 *.pyc
 logs/
