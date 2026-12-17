@@ -2,7 +2,7 @@
 
 Design v1, 2026-12-16. Decided 12-16: we run it ourselves, after the matrix-game study.
 
-**Status 12-17 04:50:** done. The main result is the anchored grid on the v3 items (5 conditions × 3 seeds, `runs/hint_v3kl/q17/TABLES.md`); write-up in RESULTS.md, section "Math hint game". v1 (letter only) failed its probe; the v2 items leak the answer through a surface cue (section "v2 leaks the answer"), and their anchored grid is reported as the leaky version. Unanchored self-play invented an inverted code (pilot section), so by the rule fixed beforehand every main run uses the KL anchor. A post-hoc diagnostic without the anchor (last section) is running.
+**Status 12-17 04:50:** done. The main result is the anchored grid on the v3 items (5 conditions × 3 seeds, `runs/hint_v3kl/q17/TABLES.md`); write-up in RESULTS.md, section "Math hint game". v1 (letter only) failed its probe; the v2 items leak the answer through a surface cue (section "v2 leaks the answer"), and their anchored grid is reported as the leaky version. Unanchored self-play invented an inverted code (pilot section), so by the rule fixed beforehand every main run uses the KL anchor. A post-hoc diagnostic without the anchor (last section) confirmed that the anchor drives the cycles of Competitive self-play.
 
 ## Why not just "competitive vs cooperative math solving"
 
@@ -155,3 +155,5 @@ Generate one worked solution per problem with the untrained model (greedy, non-t
 The anchored v3 runs show that Competitive self-play cycles (the messenger drifts back to honesty, the solver starts following, the messenger lies, the solver stops; 3–4 times in 300 steps). A plausible restart mechanism is the anchor: when the solver ignores messages, the messenger's payoff no longer depends on its message and the KL term pulls it toward the untrained model's honesty. This diagnostic is not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the same configuration without the anchor (`specs/hint_v3_nokl_s0_ga138.txt`, `runs/hint_v3/q17/`), on the idle GPU 0 of the A100 node.
 
 Predictions: (1) unanchored Competitive cycles less or not at all after the first phase, and its messenger ends far from honest (near 50/50 or below); (2) unanchored Cooperative may again invent an inverted code (it did on v2). Either outcome is reported; it changes no main-grid number.
+
+**Result (06:28, `runs/hint_v3/q17/TABLES.md`, `PHASES.md`): both predictions held.** (1) Unanchored Competitive has no following phase after step 20 (validation misled@0 0.110–0.300); its messenger ends nearly uninformative (truthful 0.548 at λ = 1) and its solver ignores messages (exploitability 0.003; solo accuracy 0.804). (2) Unanchored Cooperative re-invents the inverted code (truthful 0.014; 0.027 with the untrained honest messenger). Written up in RESULTS.md ("Diagnostic: v3 without the anchor").

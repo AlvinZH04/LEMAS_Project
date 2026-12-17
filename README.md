@@ -87,7 +87,7 @@ A messenger who knows the answer to a GSM8K problem suggests one of two candidat
 10. **Competitive-only training makes the solver somewhat harder to fool (all three seeds; the interval just reaches 0), but the model stops being a useful partner.** Its messenger keeps misleading when interests are aligned (truthful 68% at λ = 1, untrained 99%), and the team gains nothing at λ = 1. The deficit appears in the messenger, the role where the untrained model was a good cooperator; the untrained solver already plays safe.
 11. **Mixed training reads the incentive.** It is cooperative at λ = 1, about as hard to fool as Competitive at λ = 0, and its solver is the only one that treats the same message differently depending on the stated λ.
 12. **Unlike in the matrix games, a 10% cooperative share is not enough.** It behaves like Competitive.
-13. **Competitive self-play cycles** between following and ignoring messages (3–4 times in 300 steps; Mixed and 10% cooperative runs 2–4 times).
+13. **Competitive self-play cycles** between following and ignoring messages (3–4 times in 300 steps; Mixed and 10% cooperative runs 2–4 times). The KL anchor drives the restarts: without it (one seed), the messenger becomes uninformative and the solver ignores it.
 14. **Three lessons from building the game.** Without its own working the model cannot do the math in this format. Unanchored cooperative self-play invented an inverted code, so every run keeps a KL anchor to the untrained model. The first items leaked the answer through a surface cue that trained solvers learned to use, so the main items were rebuilt without it and checked by `code/hint_leak.py`.
 
 ---
@@ -101,7 +101,7 @@ A messenger who knows the answer to a GSM8K problem suggests one of two candidat
 | Qwen3-0.6B: 47 runs (raw 16 + base, GS 20 + 4 bases, PPO 6) | done |
 | Partner-reliability sweep (LLM + small net) | done |
 | LLM adaptation: base / competitive / mixed / cooperative endpoints fine-tuned 100 steps toward λ = 1, 0.7 and 0 (36 runs) | done (`runs/llm_adapt/`, figure `figs/llm_adapt/`) |
-| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | done: anchored v3 grid (5 conditions × 3 seeds, `runs/hint_v3kl/`), the leaky v2 grid for comparison (`runs/hint_v2kl/`), probes and pilots; a post-hoc diagnostic without the anchor (seed 0) is running |
+| Math hint game: the same question on GSM8K problems with a messenger and a solver ([docs/MATH_HINT_GAME.md](docs/MATH_HINT_GAME.md)) | done: anchored v3 grid (5 conditions × 3 seeds, `runs/hint_v3kl/`), the leaky v2 grid for comparison (`runs/hint_v2kl/`), probes and pilots, and a post-hoc diagnostic without the anchor (seed 0, `runs/hint_v3/`) |
 | Write-up in Overleaf | not started |
 
 Next: the write-up. Possible further steps: more seeds for the math hint game (intervals are wide where runs end at different points of a cycle), a fully generative version of the hint game (partial-step hints, a solver that writes its own reasoning), and a prompt-level probe.
@@ -142,6 +142,7 @@ Next: the write-up. Possible further steps: more seeds for the math hint game (i
     runs/hint_v2/        math hint game, v2 items, unanchored pilot (seed 0; the "inverted code")
     runs/hint_v2kl/      math hint game, v2 items (leaky), anchored grid: 15 runs, TABLES.md, CUES.md
     runs/hint_v3kl/      math hint game, v3 items, anchored grid: the main math-game result (TABLES.md)
+    runs/hint_v3/        math hint game, v3 items without the anchor: post-hoc diagnostic (seed 0)
     runs/hint_leak_probe.txt   surface-cue probe of the v2 and v3 items
     data/                GSM8K (public) and the hint-game items built from it
     figs/                all figures
