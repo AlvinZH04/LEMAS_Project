@@ -319,6 +319,7 @@ Cooperative start toward λ=0, exploitability at λ=0: step 0 0.152±0.095, step
 | It is the objective, not extra training | Uniform-λ control +0.032±0.013 on the same budget |
 | It is the objective, not the estimator | PPO: −0.134 / −0.179 (2 seeds) |
 | Mechanism: safe play replaces welfare play | welfare action on conflict seats 0.833 → 0.389 (= safe play 17% → 61%) |
+| The safe-play habit ignores even a partner's forced move | on conflict seats of dominance-solvable games (the partner has a dominant action) the welfare action falls by 0.485±0.186, as much as in coordination games (−0.402±0.202); "Results by game type" |
 | What competition buys is small | exploitability λ=0 only −0.018±0.015; maximin agreement at λ=0 unchanged |
 | Mixed training gets coordination at no security cost | 0.972±0.004 at exploitability 0.049±0.011 vs base 0.053±0.007 |
 | A 10% cooperative share is a sufficient remedy | 10% coop +0.023±0.014 vs base, exploitability 0.043±0.023 (5% was tested only in the small net, where it also sufficed) |
@@ -387,6 +388,28 @@ on all 6,030 rows checked (LLM and both small-net lineages). Metric: the agent's
 This answers the proposal's open question in the negative for this family: there is no realistic partner — reliable,
 cautious, or random — for whom competitive fine-tuning is the better preparation; it helps only against partners who
 miscoordinate more often than chance.
+
+## Results by game type (the proposal's "report these categories separately"; `code/class_report.py`)
+
+Generated tables: `runs/llm_v2/_eval/classes.md` (Qwen3-0.6B, all three lineages), `runs/smallnet_v1/_eval_exact/classes.md` and `_eval_ppo/classes.md` (small net). In a generic 2×2 game a player has a dominant action exactly when the game has a single pure equilibrium (checked on all 1,000 test games), so the test games fall into three types: **dominance-solvable** (one pure equilibrium; includes PD-like games), **multiple equilibria** (coordination, Stag-Hunt-like, Battle-of-the-Sexes-like) and **no pure equilibrium**. Which types occur depends on λ: at λ = 1, 693 dominance-solvable and 307 with multiple equilibria; at λ = 0, 674 dominance-solvable and 326 without a pure equilibrium; at λ = 0.5, all six classes. The class-weighted means reproduce the overall metrics (largest difference 3.3e-16).
+
+Conflict seats (safe action ≠ welfare action) are not confined to coordination games. At λ = 1 there are 307 in games with multiple equilibria (exactly one per game) and 323 in dominance-solvable games. The latter all belong to the player *without* a dominant action: its welfare action is the best response to the partner's dominant action, and its safe action is the other one. In a constant-sum game these two coincide (the equilibrium is a saddle point), so training at λ = 0 cannot tell "anticipate the partner's forced move" from "play safe".
+
+Qwen3-0.6B, GS lineage, λ = 1, 3 seeds (Base: value; others: Δ vs Base, paired by seed):
+
+| game type | n | Base | Competitive Δ | Cooperative Δ | Mixed Δ | 10% coop Δ | Uniform-λ Δ |
+|---|---|---|---|---|---|---|---|
+| S_C (self-play), dominance-solvable | 693 games | 0.975±0.009 | -0.070±0.024 | +0.006±0.009 | +0.005±0.010 | +0.001±0.008 | +0.004±0.008 |
+| S_C (self-play), multiple equilibria | 307 games | 0.821±0.016 | -0.248±0.085 | +0.147±0.019 | +0.132±0.023 | +0.073±0.059 | +0.094±0.035 |
+| P(welfare action), conflict seats of dominance-solvable games | 323 seats | 0.870±0.136 | -0.485±0.186 | +0.107±0.138 | +0.091±0.136 | +0.033±0.126 | +0.054±0.105 |
+| P(welfare action), conflict seats of multiple-equilibria games | 307 seats | 0.794±0.030 | -0.402±0.202 | +0.181±0.027 | +0.153±0.026 | +0.077±0.012 | +0.101±0.033 |
+| (reference) P(own dominant action), seats that have one | 1,063 seats | 0.982±0.001 | -0.006±0.011 | +0.000±0.001 | -0.001±0.002 | +0.000±0.001 | -0.001±0.003 |
+
+1. **The competitive deficit is largest where equilibria must be selected, but a large part comes from dominance-solvable games.** Self-play S_C falls by 0.248±0.085 in games with multiple equilibria and by 0.070±0.024 in dominance-solvable ones; weighted by the number of games, the dominance-solvable part is roughly 40% of the total loss (693 × 0.070 vs 307 × 0.248). The small net shows the same split with a smaller dominance-solvable share (−0.090±0.027 vs −0.014±0.008), and so does PPO (seeds: −0.290 / −0.307 vs −0.066 / −0.122).
+2. **Mechanism, sharpened: the competitive model does not best-respond to a partner's dominant action.** Every model plays its *own* dominant action about equally often (Base 0.982, Competitive Δ −0.006±0.011), but on the conflict seats of dominance-solvable games the competitive model's welfare-action rate falls by 0.485±0.186, as much as on the conflict seats of coordination games (−0.402±0.202). The partner's move there is forced by its own incentives, so no trust in the partner's goodwill is needed, only in its rationality. Competitive training teaches "play safe", which in constant-sum games is indistinguishable from anticipating the partner, and the habit shows when incentives align.
+3. **The random-init "positive transfer" is entirely in dominance-solvable games.** Raw lineage, λ = 1: Competitive +0.321±0.039 in dominance-solvable games but +0.005±0.022 with multiple equilibria (pool partner: +0.172±0.024 vs −0.059±0.083), and its welfare-action rate on conflict seats falls in both types (−0.399±0.138 and −0.222±0.068, from 0.506 and 0.505). What competition teaches from scratch is reading one's own payoffs (it plays its own dominant action 0.525 → +0.441±0.030), which suffices where a dominant action exists and nowhere else.
+4. **At λ = 0, competition lowers the LLM's exploitability in both types, cooperation raises it.** GS lineage: dominance-solvable 0.015 (Base) → 0.009±0.001 (Competitive) and 0.078±0.052 (Cooperative); no pure equilibrium 0.131±0.018 → 0.088±0.047 and 0.242±0.130. Most exploitability sits in games without a pure equilibrium, where a mixed strategy is needed. (Small net: there Competitive is *more* exploitable than its base in those games, 0.104±0.038 vs 0.070±0.009.)
+5. **At λ = 0.5 (all six classes, some small): the competitive losses concentrate in coordination and Stag-Hunt-like games** (LLM GS: −0.343±0.194, n = 32; −0.230±0.097, n = 15; small net: −0.195±0.040 coordination, −0.137±0.022 BoS-like), while Cooperative and Mixed gain most in Stag-Hunt-like (+0.213±0.037, +0.171±0.046) and PD-like games (+0.209±0.152, +0.105±0.164; n = 37). Treat the small classes as illustrative.
 
 ## Math hint game: does the finding carry over beyond matrix games? (GSM8K, Qwen3-1.7B)
 
@@ -516,6 +539,8 @@ code/llm_eval_all.sh runs/llm_v2            # evaluate + summarize + figures for
 /weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/llm_report.py runs/llm_v2/_eval  # write-up tables
 python3 code/partner_sweep.py --root runs/llm_v2 --eval_seeds 0-2 --out runs/llm_v2/_partner_sweep          # partner sweep (CPU, seconds)
 python3 code/partner_sweep.py --root runs/smallnet_v1 --eval_seeds 0-9 --lineages gs_exact,gs_ppo --out runs/smallnet_v1/_partner_sweep
+$PY code/class_report.py runs/llm_v2/_eval q06gs q06raw q06gsppo --runs runs/llm_v2 > runs/llm_v2/_eval/classes.md   # by game type
+$PY code/class_report.py runs/smallnet_v1/_eval_exact gs_exact random_exact > runs/smallnet_v1/_eval_exact/classes.md
 code/submit_pack.sh specs/adapt_to1.0.txt     # adaptation runs (also adapt_to0.7, adapt_to0.0_g0, adapt_to0.0_g1)
 /weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/adapt_report.py runs/llm_adapt/q06gs   # adaptation tables
 .venv-analysis/bin/python code/adapt_plot.py                                  # adaptation figure
