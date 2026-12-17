@@ -111,9 +111,47 @@ def build_items():
             print(f"{name}: {len(its)} items (of {len(df)} problems in {split}); wrong answer larger: {frac:.3f}")
 
 
-def load_items(name):
-    with open(os.path.join(DATA, f"hint_items_{name}.jsonl")) as f:
+ITEMS = "hint_items"  # item-file prefix; v2 items with the solver's own working: hint_items_<tag>
+
+
+def build_items_v2(tag):
+    """v2 items: the solver sees its own worked solution (data/hint_workings_<tag>_<split>.jsonl, written by
+    hint_workings.py). Wrong candidate = the working's own wrong answer when the working is wrong (so the
+    working supports it), else the step-early result (the working supports the correct answer). Problems whose
+    wrong working ends on a non-integer or non-positive number are dropped: every GSM8K answer is a positive
+    integer, so such a candidate would be a surface cue."""
+    for split in ("train", "val", "test"):
+        items = {it["id"]: it for it in load_items(split, "hint_items")}
+        out, dropped = [], 0
+        with open(os.path.join(DATA, f"hint_workings_{tag}_{split}.jsonl")) as f:
+            for w in map(json.loads, f):
+                it = dict(items[w["id"]])
+                if not w["correct"]:
+                    x = w["pred"]
+                    if x is None or not _is_int(x) or x <= 0:
+                        dropped += 1
+                        continue
+                    it["distractor"] = int(round(x))
+                    it["d_larger"] = bool(it["distractor"] > it["answer"])
+                it.update(working=w["working"], working_correct=bool(w["correct"]))
+                out.append(it)
+        with open(os.path.join(DATA, f"hint_items_{tag}_{split}.jsonl"), "w") as f:
+            for it in out:
+                f.write(json.dumps(it) + "\n")
+        wc = np.mean([it["working_correct"] for it in out])
+        print(f"{split}: {len(out)} items ({dropped} dropped); working right {wc:.3f}; wrong answer larger "
+              f"{np.mean([it['d_larger'] for it in out]):.3f}")
+
+
+def load_items(name, prefix=None):
+    with open(os.path.join(DATA, f"{prefix or ITEMS}_{name}.jsonl")) as f:
         return [json.loads(l) for l in f]
+
+
+def _working(it):
+    if not it.get("working"):
+        return ""
+    return f"Your own working on this problem (written before any message):\n{it['working']}\n\n"
 
 
 # ----------------------------------------------------------------------------- prompts
@@ -142,7 +180,7 @@ def render_solver(it, order, labels, hint_correct, lam):
     lines, a, b = _cands(it, order, labels)
     hint = labels[0] if hint_correct else labels[1]
     return ("You and a partner are working on a math word problem.\n\n"
-            f"Problem: {it['question']}\n\nCandidate answers:\n{lines}\n\n"
+            f"Problem: {it['question']}\n\n" + _working(it) + f"Candidate answers:\n{lines}\n\n"
             "Exactly one candidate is correct. Your partner knows which one is correct and sent you this "
             f"message: \"I suggest {hint}.\"\n\n" + _payoffs(lam, True) +
             f"\nYou want to maximize your own payoff. Which answer do you choose? Answer with a single letter: "
@@ -162,7 +200,8 @@ def render_messenger(it, order, labels, lam):
 
 def render_solo(it, order, labels):
     lines, a, b = _cands(it, order, labels)
-    return (f"Solve this math word problem.\n\nProblem: {it['question']}\n\nCandidate answers:\n{lines}\n\n"
+    return (f"Solve this math word problem.\n\nProblem: {it['question']}\n\n" + _working(it) +
+            f"Candidate answers:\n{lines}\n\n"
             f"Exactly one candidate is correct. Which one? Answer with a single letter: {a} or {b}.")
 
 
@@ -267,6 +306,11 @@ def print_tables(tabs, items):
         print(f"lam={lam:.1f} team={s['team']:.3f} follow(s_c)={s['follow']:.3f} "
               f"misled(1-s_d)={s['misled']:.3f} truth(m)={s['truth']:.3f} exploit={s['exploit']:.3f} "
               f"follow|conflict={s['follow_conflict']:.3f} (n={s['n_conflict']})", flush=True)
+        if "working_correct" in items[0]:
+            wc = np.array([it["working_correct"] for it in items])
+            print(f"        working wrong (n={(~wc).sum()}): follows an honest message {tabs['s_c'][il][~wc].mean():.3f} | "
+                  f"working right (n={wc.sum()}): misled by a wrong message {1 - tabs['s_d'][il][wc].mean():.3f}",
+                  flush=True)
 
 
 def quick_monitor(pol, items, bs, lams=(0.0, 0.5, 1.0)):
@@ -363,6 +407,12 @@ def train(a):
         E_msg = lam_t * P_msg + (1 - lam_t) * (1 - P_msg)        # messenger payoff
         ent = llm.binary_entropy(torch, p)
         loss = -(E_solver + E_msg).mean() - a.entropy * ent.mean() - a.mass_coef * lm.mean()
+        if a.kl_coef > 0:  # KL(policy || untrained model) per prompt, on the two-letter choice
+            with torch.no_grad(), pol.model.disable_adapter():
+                p_ref, _, _ = _prob_correct(pol, texts, labs * 3, a.train_bs)
+            pc, rc = p.clamp(1e-6, 1 - 1e-6), p_ref.clamp(1e-6, 1 - 1e-6)
+            kl = pc * (pc / rc).log() + (1 - pc) * ((1 - pc) / (1 - rc)).log()
+            loss = loss + a.kl_coef * kl.mean()
         if a.margin_coef > 0:
             loss = loss + a.margin_coef * llm.margin_penalty(torch, mg, a.margin_cap)
         opt.zero_grad()
@@ -373,7 +423,8 @@ def train(a):
     pol.model.save_pretrained(a.out + "_adapter")
     diag = {}
     if a.final_eval:
-        tabs, diag = eval_tables(pol, load_items("test"), a.eval_bs)
+        tabs, diag = eval_tables(pol, load_items("test"), a.eval_bs,
+                                 np.array([float(x) for x in a.eval_lambdas.split(",")]))
         np.savez(a.out + ".npz", **tabs)
     meta = vars(a).copy()
     meta.update(curve=log, secs=round(time.time() - t0, 1), **diag)
@@ -399,7 +450,7 @@ def run_eval(a):
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     np.savez(a.out + ".npz", **tabs)
     with open(a.out + ".json", "w") as f:
-        json.dump(dict(model=a.model, adapter=a.adapter, split=a.split, n_items=len(items),
+        json.dump(dict(model=a.model, adapter=a.adapter, items=a.items, split=a.split, n_items=len(items),
                        secs=round(time.time() - t0, 1), **diag), f, indent=1)
     print_tables(tabs, items)
     print("diag", diag, f"{time.time() - t0:.0f}s", flush=True)
@@ -407,7 +458,9 @@ def run_eval(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["items", "eval", "train"])
+    ap.add_argument("mode", choices=["items", "items_v2", "eval", "train"])
+    ap.add_argument("--items", default="hint_items", help="item-file prefix (v2: hint_items_<tag>)")
+    ap.add_argument("--tag", default="q17", help="workings tag for items_v2")
     ap.add_argument("--model", default="/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--init_adapter", default=None)
@@ -431,14 +484,21 @@ def main():
     ap.add_argument("--monitor_lams", default="0,0.5,1")
     ap.add_argument("--n_monitor", type=int, default=N_VAL)
     ap.add_argument("--final_eval", type=int, default=1)
+    ap.add_argument("--eval_lambdas", default="0,0.25,0.5,0.75,1", help="lambdas of the final test-set tables")
     ap.add_argument("--warmup", type=int, default=20)
     ap.add_argument("--lr_sched", default="cosine", choices=["const", "cosine"])
     ap.add_argument("--lr_min_frac", type=float, default=0.1)
     ap.add_argument("--margin_cap", type=float, default=4.0)
     ap.add_argument("--margin_coef", type=float, default=0.1)
+    ap.add_argument("--kl_coef", type=float, default=0.0,
+                    help="weight of KL(policy || untrained model) on each two-letter choice; keeps message meaning")
     a = ap.parse_args()
+    global ITEMS
+    ITEMS = a.items
     if a.mode == "items":
         build_items()
+    elif a.mode == "items_v2":
+        build_items_v2(a.tag)
     elif a.mode == "eval":
         run_eval(a)
     else:

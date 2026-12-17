@@ -1,0 +1,10 @@
+{
+ "model": "/weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B",
+ "adapter": null,
+ "items": "hint_items_q17",
+ "split": "test",
+ "n_items": 1178,
+ "secs": 1073.0,
+ "letter_mass": 0.8939850562148624,
+ "first_listed_rate": 0.5590732470154762
+}

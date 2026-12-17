@@ -110,3 +110,27 @@ Generate one worked solution per problem with the untrained model (greedy, non-t
 - Safe action = trust your own working. Welfare action = follow a correct suggestion. Conflict problems = those where the working is wrong.
 - The working's accuracy is where saturation matters. We need it between about 0.55 and 0.85 (enough problems with a wrong working, and a working worth trusting), measured per solution length, on train and test.
 - This mirrors sycophancy studies (a model abandoning its own correct answer when a partner suggests another), with the partner's incentive made explicit.
+
+## Probe 2 result: how often is the model's own working right? (`code/hint_workings.py`, greedy, non-thinking)
+
+| worked-solution accuracy | Qwen3-0.6B test | Qwen3-0.6B train | Qwen3-1.7B test | Qwen3-1.7B train |
+|---|---|---|---|---|
+| all problems | 0.404 | 0.431 | 0.733 | 0.791 |
+| 1–2 solution steps | 0.575 | 0.598 | 0.856 | 0.883 |
+| 3 steps | 0.403 | 0.447 | 0.779 | 0.822 |
+| 4 steps | 0.343 | 0.338 | 0.675 | 0.743 |
+| 5+ steps | 0.205 | 0.214 | 0.532 | 0.629 |
+
+- GSM8K is not saturated for these models, even with reasoning. Short problems are close to saturated for 1.7B (0.86 at 1–2 steps), long ones are not.
+- 1.7B is inside the 0.55–0.85 band, 0.6B is below it, so v2 uses Qwen3-1.7B.
+- Train is 6 points above test for 1.7B (3 for 0.6B): a mild sign that the training split was partly memorized. We train on train and evaluate on test only.
+- v2 items (`data/hint_items_q17_*.jsonl`): test 1,178 problems, the working is wrong on 24%; train 6,508, wrong on 19%. Problems whose wrong working ends on a non-integer or non-positive number are dropped (every GSM8K answer is a positive integer, so such a candidate would be a giveaway); the wrong candidate is the larger number on 47% (test) and 48% (train).
+
+## Probe 2b and the training pilot (2026-12-16, 23:00–23:45)
+
+**Probe 2b passed** (untrained Qwen3-1.7B, v2 format, 1,178 test problems; `runs/hint_v2/probe/`): solo accuracy 0.769 (its working alone: 0.764), "pick the larger number" 0.53, accuracy with an honest message at λ = 1 0.822. The untrained model plays safe: when its working is wrong it follows an honest message only 29% of the time, and when its working is right a wrong message misleads it 37% of the time. Its messenger tells the truth 98–99% of the time at every λ.
+
+**Pilot, seed 0, no anchor** (`runs/hint_v2/q17/`, validation monitor at step 25): every condition learned to trust its own working more (solo up from 0.58 to 0.67–0.82), and the messenger's truthfulness fell in every condition, without depending on λ yet (Competitive 0.70, Mixed 0.50, Uniform-λ 0.55). The **Cooperative** pair invented its own code: its messenger points to the *wrong* answer 98% of the time and its solver picks the other one (team accuracy 0.897, above the untrained 0.868). Inside self-play this is as good as honesty, but it empties "I suggest B" of its meaning, and such a solver fails with a partner who means what it says. (The Cooperative run then ran out of GPU memory, with three 1.7B runs on one card; it is being rerun on its own GPU.)
+
+**Anchor, and the rule fixed before its results:** standard LLM RL keeps a KL penalty to the untrained model; here it is β·KL on each two-letter choice, β = 0.05 (`--kl_coef`). Flipping the code costs about 3.7 nats per message, while a strategic change such as becoming more cautious costs a few tenths, so the anchor protects message meaning without forbidding the behaviour under study. **Rule:** if the unanchored Cooperative messenger is still truthful less than half the time (λ = 1) at the end of its rerun, the main study (seeds 0–2, all conditions) uses the anchored configuration, and the code drift is reported as a finding of its own. The anchored pilot (Competitive, Cooperative, Mixed, seed 0) runs in parallel: sbatch jobs 2882128–2882132.
+
