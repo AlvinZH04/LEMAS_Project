@@ -98,7 +98,7 @@ const badge = (s, img, cx, cy, d, color, alt) => {
     const s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
     s.addText("From Competition to Coordination", { placeholder: "title" });
     s.addText("Does a model trained to win still know how to cooperate?", { placeholder: "subtitle" });
-    s.addText("Alvin Zhang and Sizhe Li", { placeholder: "authors" });
+    s.addText("LEMAS course project", { placeholder: "authors" });
     s.addNotes(`Say: our project asks a simple question. If a language model is trained by competing against itself, what happens when it later has to cooperate?`);
     DY = 0;
     line(s, 0.85, 1.35, 4.35, 1.35, BASE, 2);

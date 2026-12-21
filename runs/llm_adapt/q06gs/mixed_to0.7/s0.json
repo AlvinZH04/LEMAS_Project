@@ -1,6 +1,6 @@
 {
  "mode": "train",
- "model": "/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B",
+ "model": "Qwen/Qwen3-0.6B",
  "adapter": null,
  "init_adapter": "runs/llm_v2/q06gs/mixed/s0_adapter",
  "out": "runs/llm_adapt/q06gs/mixed_to0.7/s0",

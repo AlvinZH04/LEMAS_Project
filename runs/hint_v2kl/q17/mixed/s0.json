@@ -2,7 +2,7 @@
  "mode": "train",
  "items": "hint_items_q17",
  "tag": "q17",
- "model": "/weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B",
+ "model": "Qwen/Qwen3-1.7B",
  "adapter": null,
  "init_adapter": null,
  "out": "runs/hint_v2kl/q17/mixed/s0",

@@ -86,7 +86,7 @@ The message is a suggested answer, not a reasoning step, and the solver does not
 
 ## Plan and files
 
-- 12-16: data and probe. 12-17: smoke test, then the 15 training runs on the A100 node (that node's job ends 12-19 09:22; later runs go in separate sbatch jobs). 12-18: evaluation and write-up.
+- 12-16: data and probe. 12-17: smoke test, then the 15 training runs. 12-18: evaluation and write-up.
 - `code/hint_game.py` (data, prompts, training, evaluation); `data/gsm8k/` (public GSM8K parquet files, MIT license); outputs in `runs/hint_v1/`.
 
 ## Probe 1 result (letter only, no reasoning; GSM8K test, 1,228 problems; `runs/hint_v1/probe/`)
@@ -152,7 +152,7 @@ Generate one worked solution per problem with the untrained model (greedy, non-t
 
 ## Post-hoc diagnostic: v3 without the anchor (2026-12-17, 03:50, written before its results)
 
-The anchored v3 runs show that Competitive self-play cycles (the messenger drifts back to honesty, the solver starts following, the messenger lies, the solver stops; 3–4 times in 300 steps). A plausible restart mechanism is the anchor: when the solver ignores messages, the messenger's payoff no longer depends on its message and the KL term pulls it toward the untrained model's honesty. This diagnostic is not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the same configuration without the anchor (`specs/hint_v3_nokl_s0_ga138.txt`, `runs/hint_v3/q17/`), on the idle GPU 0 of the A100 node.
+The anchored v3 runs show that Competitive self-play cycles (the messenger drifts back to honesty, the solver starts following, the messenger lies, the solver stops; 3–4 times in 300 steps). A plausible restart mechanism is the anchor: when the solver ignores messages, the messenger's payoff no longer depends on its message and the KL term pulls it toward the untrained model's honesty. This diagnostic is not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the same configuration without the anchor (`specs/hint_v3_nokl_s0.txt`, `runs/hint_v3/q17/`).
 
 Predictions: (1) unanchored Competitive cycles less or not at all after the first phase, and its messenger ends far from honest (near 50/50 or below); (2) unanchored Cooperative may again invent an inverted code (it did on v2). Either outcome is reported; it changes no main-grid number.
 

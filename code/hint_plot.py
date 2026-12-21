@@ -1,8 +1,8 @@
 """Figure for the math hint game: the cooperation/robustness trade-off of each condition, and how team accuracy
 and messenger truthfulness depend on the evaluation λ.
 
-Usage: .venv-analysis/bin/python code/hint_plot.py [runs/hint_v3kl/q17] [hint_items_q17v3] [figs/hint/fig_hint_v3.png]
-       .venv-analysis/bin/python code/hint_plot.py --cycles [runs/hint_v3kl/q17] [hint_items_q17v3] [figs/hint/fig_hint_v3_cycles.png]
+Usage: python3 code/hint_plot.py [runs/hint_v3kl/q17] [hint_items_q17v3] [figs/hint/fig_hint_v3.png]
+       python3 code/hint_plot.py --cycles [runs/hint_v3kl/q17] [hint_items_q17v3] [figs/hint/fig_hint_v3_cycles.png]
 Reads the test-set tables <root>/<cond>/s<seed>.npz (base: one untrained table). Large markers and lines are means
 over seeds; small markers are single seeds.
 """

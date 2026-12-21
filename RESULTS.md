@@ -486,7 +486,7 @@ The validation monitor (every 10 steps, λ = 0) shows that Competitive self-play
 
 ### Diagnostic: v3 without the anchor (post hoc, seed 0)
 
-Not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the main configuration without the KL anchor (`specs/hint_v3_nokl_s0_ga138.txt`, `runs/hint_v3/q17/`; predictions written before the results in docs/MATH_HINT_GAME.md). Tables: `runs/hint_v3/q17/TABLES.md`, `PHASES.md` (the base row is the same untrained table as in the main grid). Both predictions held:
+Not part of the pre-registered grid: Competitive and Cooperative, seed 0, v3 items, the main configuration without the KL anchor (`specs/hint_v3_nokl_s0.txt`, `runs/hint_v3/q17/`; predictions written before the results in docs/MATH_HINT_GAME.md). Tables: `runs/hint_v3/q17/TABLES.md`, `PHASES.md` (the base row is the same untrained table as in the main grid). Both predictions held:
 
 - **Without the anchor, Competitive self-play does not cycle.** After step 20 a lying message never misleads the solver more often than not (validation misled@0 between 0.110 and 0.300). The pair settles where equilibrium analysis puts the constant-sum game: the messenger becomes nearly uninformative (truthful 0.548 at λ = 1, 0.545 at λ = 0) and the solver ignores it (exploitability 0.003; with a fixed honest messenger it scores 0.789, with one who always points to the wrong answer 0.785). Its solo accuracy rises to 0.804 (anchored Competitive 0.759, base 0.716): it relies on its own judgement and second-guesses its working more successfully. Team accuracy at λ = 1 is 0.787 (+0.010); the untrained solver paired with this messenger at λ = 1 scores 0.694. So the cycles of the anchored runs come from the anchor, which keeps pulling an ignored messenger back toward honesty and so makes following worthwhile again.
 - **Without the anchor, Cooperative self-play again invents the inverted code**, as on v2: messenger truthful 0.014, its solver right after an honest message on wrong-working problems 0.016, self-play team accuracy 0.970, and 0.027 with the untrained (honest) messenger. The anchor is needed on v3 as well.
@@ -521,41 +521,41 @@ Same configuration on the v2 items (1,178 test problems, working wrong on 278), 
 ## How to reproduce
 
 ```bash
-cd /weka/projects/dkhasha1/bzhang90/lemas_project
+# from the repository root
 python3 code/tests/test_games.py                                   # closed forms vs brute force
 python3 planning/game_family.py                                    # analytic table (§ "Why a competent base")
-PY=/weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python   # CPU torch env
+PY=python3   # numpy, pandas, matplotlib, scipy and CPU PyTorch
 for init in random gs; do for sig in exact ppo; do
   OMP_NUM_THREADS=1 $PY code/smallnet.py --out runs/smallnet_v1 --init $init --signal $sig \
      --conditions comp,coop,mixed,uniform,mix0.05,mix0.1,mix0.25 --seeds 0-14 --steps 3000 --procs 32; done; done
 python3 code/evaluate.py --root runs/smallnet_v1 --out runs/smallnet_v1/_eval_exact --lineages random_exact,gs_exact
 $PY code/analysis.py --eval runs/smallnet_v1/_eval_exact            # -> summary.md
-.venv-analysis/bin/python code/plots.py --eval runs/smallnet_v1/_eval_exact --lineage gs_exact --out figs/smallnet_gs_exact
+$PY code/plots.py --eval runs/smallnet_v1/_eval_exact --lineage gs_exact --out figs/smallnet_gs_exact
 OMP_NUM_THREADS=1 $PY code/adapt_smallnet.py --src runs/smallnet_v1/gs_exact --out runs/smallnet_adapt/gs_exact
 python3 code/adapt_table.py runs/smallnet_adapt/gs_exact
 # LLM (GPU): one job packs several runs on one GPU; specs/ hold one llm.py call per line
 code/submit_pack.sh specs/v2_raw_s0.txt    # see specs/*.txt for every reported run
 code/llm_eval_all.sh runs/llm_v2            # evaluate + summarize + figures for all three lineages
-/weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/llm_report.py runs/llm_v2/_eval  # write-up tables
+$PY code/llm_report.py runs/llm_v2/_eval  # write-up tables
 python3 code/partner_sweep.py --root runs/llm_v2 --eval_seeds 0-2 --out runs/llm_v2/_partner_sweep          # partner sweep (CPU, seconds)
 python3 code/partner_sweep.py --root runs/smallnet_v1 --eval_seeds 0-9 --lineages gs_exact,gs_ppo --out runs/smallnet_v1/_partner_sweep
 $PY code/class_report.py runs/llm_v2/_eval q06gs q06raw q06gsppo --runs runs/llm_v2 > runs/llm_v2/_eval/classes.md   # by game type
 $PY code/class_report.py runs/smallnet_v1/_eval_exact gs_exact random_exact > runs/smallnet_v1/_eval_exact/classes.md
 code/submit_pack.sh specs/adapt_to1.0.txt     # adaptation runs (also adapt_to0.7, adapt_to0.0_g0, adapt_to0.0_g1)
-/weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/adapt_report.py runs/llm_adapt/q06gs   # adaptation tables
-.venv-analysis/bin/python code/adapt_plot.py                                  # adaptation figure
+$PY code/adapt_report.py runs/llm_adapt/q06gs   # adaptation tables
+$PY code/adapt_plot.py                                  # adaptation figure
 # math hint game (GPU for items/training; tables and figures on CPU)
-# (vLLM env, one GPU; snapshots/vllm_job.sbatch wraps these)
-python code/hint_workings.py --model .../Qwen3-1.7B --tag q17 --splits test,val,train            # solver's workings
-python code/hint_workings.py --model .../Qwen3-0.6B --tag q06 --splits test,val,train            # 0.6B greedy answers
-python code/hint_workings.py --model .../Qwen3-0.6B --tag q06 --splits test,val,train --n 8 --temperature 0.7
+# (a Python with vLLM, one GPU; code/env_vllm.sh sets the environment)
+python code/hint_workings.py --model Qwen/Qwen3-1.7B --tag q17 --splits test,val,train            # solver's workings
+python code/hint_workings.py --model Qwen/Qwen3-0.6B --tag q06 --splits test,val,train            # 0.6B greedy answers
+python code/hint_workings.py --model Qwen/Qwen3-0.6B --tag q06 --splits test,val,train --n 8 --temperature 0.7
 python code/hint_game.py items_v3                      # v3 items -> data/hint_items_q17v3_*.jsonl
-code/submit_pack.sh specs/hint_v3kl_comp_s0.txt        # one spec per run: specs/hint_v3kl_*.txt (+ hint_v3_base_eval.txt)
+SCRIPT=code/hint_game.py code/submit_pack.sh specs/hint_v3kl_comp_s0.txt   # one spec per run: specs/hint_v3kl_*.txt (+ hint_v3_base_eval.txt)
 $PY code/hint_eval.py runs/hint_v3kl/q17 --items hint_items_q17v3 > runs/hint_v3kl/q17/TABLES.md
 $PY code/hint_eval.py runs/hint_v2kl/q17 --items hint_items_q17 > runs/hint_v2kl/q17/TABLES.md
 python3 code/hint_curves.py --phases runs/hint_v3kl/q17 > runs/hint_v3kl/q17/PHASES.md
 $PY code/hint_leak.py hint_items_q17 hint_items_q17v3 > runs/hint_leak_probe.txt   # surface-cue probe
 $PY code/hint_leak.py --cues runs/hint_v2kl/q17 hint_items_q17 > runs/hint_v2kl/q17/CUES.md
-.venv-analysis/bin/python code/hint_plot.py runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3.png
-.venv-analysis/bin/python code/hint_plot.py --cycles runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3_cycles.png
+$PY code/hint_plot.py runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3.png
+$PY code/hint_plot.py --cycles runs/hint_v3kl/q17 hint_items_q17v3 figs/hint/fig_hint_v3_cycles.png
 ```

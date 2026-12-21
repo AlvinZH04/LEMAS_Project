@@ -1,5 +1,5 @@
 {
- "model": "/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B",
+ "model": "Qwen/Qwen3-0.6B",
  "adapter": null,
  "split": "test",
  "n_items": 1228,

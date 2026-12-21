@@ -1,6 +1,6 @@
 """Figure for the LLM adaptation follow-up: monitor curves of the v2 endpoints fine-tuned 100 steps.
 
-Usage: .venv-analysis/bin/python code/adapt_plot.py [runs/llm_adapt/q06gs] [figs/llm_adapt]
+Usage: python3 code/adapt_plot.py [runs/llm_adapt/q06gs] [figs/llm_adapt]
 Lines are means over seeds 0-2; bands span the seeds (min to max).
 """
 import json

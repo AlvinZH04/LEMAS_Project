@@ -1,3 +1,3 @@
-train --cond comp --items hint_items_q17 --model /weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/comp/s0
-train --cond coop --items hint_items_q17 --model /weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/coop/s0
-train --cond mixed --items hint_items_q17 --model /weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/mixed/s0
+train --cond comp --items hint_items_q17 --model Qwen/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/comp/s0
+train --cond coop --items hint_items_q17 --model Qwen/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/coop/s0
+train --cond mixed --items hint_items_q17 --model Qwen/Qwen3-1.7B --seed 0 --steps 300 --monitor_every 25 --monitor_lams 0,0.5,1 --out runs/hint_v2/q17/mixed/s0

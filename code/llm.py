@@ -443,7 +443,7 @@ def run_eval(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["eval", "train"])
-    ap.add_argument("--model", default="/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B")
+    ap.add_argument("--model", default="Qwen/Qwen3-0.6B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--init_adapter", default=None)
     ap.add_argument("--out", required=True)

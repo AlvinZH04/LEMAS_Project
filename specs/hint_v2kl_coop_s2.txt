@@ -1,1 +1,1 @@
-train --cond coop --seed 2 --items hint_items_q17 --model /weka/projects/dkhasha1/bzhang90/models/Qwen3-1.7B --steps 300 --monitor_every 10 --monitor_lams 0,0.5,1 --train_bs 48 --eval_bs 64 --kl_coef 0.05 --out runs/hint_v2kl/q17/coop/s2
+train --cond coop --seed 2 --items hint_items_q17 --model Qwen/Qwen3-1.7B --steps 300 --monitor_every 10 --monitor_lams 0,0.5,1 --train_bs 48 --eval_bs 64 --kl_coef 0.05 --out runs/hint_v2kl/q17/coop/s2

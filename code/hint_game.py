@@ -571,7 +571,7 @@ def main():
     ap.add_argument("mode", choices=["items", "items_v2", "items_v3", "eval", "train"])
     ap.add_argument("--items", default="hint_items", help="item-file prefix (v2: hint_items_<tag>)")
     ap.add_argument("--tag", default="q17", help="workings tag for items_v2")
-    ap.add_argument("--model", default="/weka/projects/dkhasha1/bzhang90/models/Qwen3-0.6B")
+    ap.add_argument("--model", default="Qwen/Qwen3-0.6B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--init_adapter", default=None)
     ap.add_argument("--out", default=None)
