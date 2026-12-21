@@ -1,4 +1,4 @@
-// Experiment slides for the class talk -> slides/experiments.pptx (import into the Google Slides deck).
+// Slides for the class talk -> slides/talk.pptx (import into the Google Slides deck).
 // Usage: NODE_PATH=<node_modules with pptxgenjs, react-icons, react, react-dom, sharp> \
 //        APPLY_THEME=<pptx skill>/scripts/apply_theme.js node slides/build_slides.js
 // Every number comes from RESULTS.md (generated tables); exact values and intervals are in the speaker notes.
@@ -10,7 +10,7 @@ const sharp = require("sharp");
 const fa = require("react-icons/fa");
 const { applyTheme } = require(process.env.APPLY_THEME);
 
-const OUT = path.join(__dirname, "experiments.pptx");
+const OUT = path.join(__dirname, "talk.pptx");
 const THEME = {
   name: "LEMAS experiments", headFontFace: "Georgia", bodyFontFace: "Arial",
   colors: {
@@ -28,7 +28,7 @@ const THEME = {
 const pres = new pptxgen();
 pres.layout = "LAYOUT_16x9";                       // 10 x 5.625 in, the Google Slides default
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
-pres.title = "From Competition to Coordination: experiments";
+pres.title = "From Competition to Coordination";
 const C = pres.SchemeColor, S = pres.ShapeType;
 const INK = C.text1, MUTED = C.text2, CARD = C.background2, WHITE = C.background1;
 const COMP = C.accent1, COOP = C.accent2, MIX = C.accent3, BASE = C.accent4, RULE = C.accent5, BAD = C.accent6;
@@ -39,15 +39,23 @@ pres.defineSlideMaster({
     fontSize: 28, bold: true, color: INK, align: "left", valign: "top", margin: 0 }, text: "" } }],
   slideNumber: { x: 9.1, y: 5.2, w: 0.4, h: 0.25, fontSize: 10, color: MUTED, align: "right" },
 });
-pres.addSection({ title: "Experiments" });
+pres.defineSlideMaster({
+  title: "TITLE_DARK", background: { color: C.text1 },
+  objects: [
+    { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 1.75, w: 8.6, h: 1.3, fontSize: 40, bold: true, color: C.background1, align: "left", valign: "middle", margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "subtitle", type: "body", x: 0.7, y: 3.3, w: 8.6, h: 0.5, fontSize: 20, color: C.accent5, align: "left", valign: "top", margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "authors", type: "body", x: 0.7, y: 4.45, w: 8.6, h: 0.4, fontSize: 16, color: C.accent5, align: "left", valign: "top", margin: 0 }, text: "" } }],
+});
+pres.addSection({ title: "Talk" });
 
 const newSlide = (title, notes) => {
-  const s = pres.addSlide({ masterName: "TITLE_ONLY", sectionTitle: "Experiments" });
+  const s = pres.addSlide({ masterName: "TITLE_ONLY", sectionTitle: "Talk" });
   s.addText(title, { placeholder: "title" });
+  s.addText(KICK, { isTextBox: true, x: 0.5, y: 0.2, w: 5, h: 0.24, margin: 0, fontSize: 12, bold: true, color: MUTED, objectName: "Section label" });
   s.addNotes(notes);
   return s;
 };
-let nObj = 0, DY = 0.15;   // slides 1-7: body drawn DY inches above the coordinates below
+let nObj = 0, KICK = "", DY = 0.15;   // slides 1-7: body drawn DY inches above the coordinates below
 const text = (s, t, x, y, w, h, o = {}) => s.addText(t, { isTextBox: true, x, y: y - DY, w, h, margin: 0, fontSize: 16,
   color: INK, align: "left", valign: "top", objectName: `Text ${++nObj}`, ...o });
 const shape = (s, kind, x, y, w, h, o = {}) => s.addShape(kind, { x, y: y - DY, w, h, objectName: `Shape ${++nObj}`, ...o });
@@ -68,18 +76,137 @@ const badge = (s, img, cx, cy, d, color, alt) => {
   const W = THEME.colors.lt1;
   const I = {};
   for (const [k, c] of Object.entries({ check: fa.FaCheck, cross: fa.FaTimes, shield: fa.FaShieldAlt, hands: fa.FaHandshake,
-    scale: fa.FaBalanceScale, msg: fa.FaCommentDots, pen: fa.FaPencilAlt })) I[k] = await icon(c, W);
+    scale: fa.FaBalanceScale, msg: fa.FaCommentDots, pen: fa.FaPencilAlt,
+    trophy: fa.FaTrophy, users: fa.FaUsers, plus: fa.FaPlus, minus: fa.FaMinus, calc: fa.FaCalculator, dice: fa.FaDice })) I[k] = await icon(c, W);
 
-  // 1 -------------------------------------------------------------------------------------------- setup
+  // title ---------------------------------------------------------------------------------------------
   {
-    const s = newSlide("Same games, only the incentive changes",
-`Say: we use one family of small two-player games. A single setting, lambda, controls the incentive. At 0 the players are rivals: whatever I win, you lose. At 1 they are teammates: both get the same reward. The games, the prompt and the test stay the same, so any difference comes from the incentive we trained on.
+    const s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
+    s.addText("From Competition to Coordination", { placeholder: "title" });
+    s.addText("Does a model trained to win still know how to cooperate?", { placeholder: "subtitle" });
+    s.addText("Alvin Zhang and Sizhe Li", { placeholder: "authors" });
+    s.addNotes(`Say: our project asks a simple question. If a language model is trained by competing against itself, what happens when it later has to cooperate?`);
+    DY = 0;
+    line(s, 0.85, 1.35, 4.35, 1.35, BASE, 2);
+    dot(s, 0.85, 1.35, 0.3, COMP); dot(s, 4.35, 1.35, 0.3, C.accent2, { line: { color: WHITE, width: 1 } });
+    DY = 0.15;
+  }
 
-We start from a model that already plays these games well. That matters: only a model that can already cooperate can lose the ability to.
+  // motivation ----------------------------------------------------------------------------------------
+  KICK = "Motivation";
+  {
+    const s = newSlide("Trained to compete, used to cooperate",
+`Say: self-play is a popular way to train models. The model plays against a copy of itself, one side wins and the other loses, and it improves without human examples.
 
-Each version trains against itself. Then we freeze it and test it on 1,000 games it has never seen.
+But that is not how we use these models. We want them to help people and to work with other agents, where everyone benefits from the same result.
 
-Details: Qwen3-0.6B with LoRA. The starting model was first trained on general games with unrelated payoffs. Payoffs: U1 = (1-lambda)A + lambda C, U2 = -(1-lambda)A + lambda C. Each version is trained on 3 seeds, plus one held-out seed used as unfamiliar partners. Random incentives is the control: same amount of training, with lambda drawn at random for each game.`);
+So the incentive in training and the incentive in use can be opposites. We ask what carries over.`);
+    card(s, 0.5, 1.5, 3.75, 2.0); card(s, 5.75, 1.5, 3.75, 2.0);
+    badge(s, I.trophy, 1.02, 2.0, 0.6, COMP, "trophy"); badge(s, I.users, 6.27, 2.0, 0.6, COOP, "people");
+    text(s, "In training", 1.48, 1.8, 2.6, 0.4, { bold: true, fontSize: 20, valign: "middle" });
+    text(s, "In use", 6.73, 1.8, 2.6, 0.4, { bold: true, fontSize: 20, valign: "middle" });
+    text(s, "The model plays against itself. One side wins, the other loses.", 0.72, 2.55, 3.35, 0.8);
+    text(s, "It helps people and works with other agents. Everyone wants the same result.", 5.97, 2.55, 3.35, 0.8);
+    line(s, 4.4, 2.5, 5.6, 2.5, INK, 2.25, { endArrowType: "triangle" });
+    text(s, "Do the habits it learned as a rival help or hurt when it becomes a teammate?", 0.5, 3.95, 9, 0.9, { bold: true, fontSize: 22 });
+  }
+  {
+    const s = newSlide("Competition could help or hurt",
+`Say: it is not obvious what to expect. Competition might teach useful skills: comparing payoffs and predicting what the other player will do. Both would also help cooperation.
+
+Or it might teach caution. Against a rival, playing safe is wise. With a teammate, the best move often works only if you trust the other player to do their part.
+
+So we did not assume competition is harmful. We compare each trained model with the model it started from, and only call it harm if the score drops below that starting point.`);
+    const col = (x, img, color, h, a, b) => {
+      badge(s, img, x + 0.33, 1.9, 0.66, color, h);
+      text(s, h, x + 0.85, 1.65, 3.2, 0.5, { bold: true, fontSize: 22, valign: "middle" });
+      text(s, a, x, 2.5, 4.0, 0.35, { fontSize: 18 }); text(s, b, x, 3.0, 4.0, 0.65, { fontSize: 18 });
+    };
+    col(0.5, I.plus, INK, "It could help", "It learns to compare payoffs", "It learns to predict the other player");
+    col(5.25, I.minus, BAD, "It could hurt", "It learns to always play safe", "It avoids moves that need trust in a partner");
+    card(s, 0.5, 3.95, 9, 0.95);
+    text(s, [{ text: "Our test: ", options: { bold: true } }, { text: "does the trained model cooperate better or worse than the model it started from?" }],
+      0.75, 3.95, 8.5, 0.95, { fontSize: 18, valign: "middle" });
+  }
+  {
+    const s = newSlide("Prior work leaves one question open",
+`Say: four papers shaped this project. SPIRAL shows that competitive self-play improves reasoning, even on math. MARSHAL trains on competitive and cooperative games together, and that helps more in multi-agent systems. Liao and colleagues change the goal inside one negotiation game. Harris and colleagues give theory for why experience on similar games speeds up later learning.
+
+What none of them tests directly: train under one incentive, freeze the model, then change only the incentive, in the same games.
+
+Be fair to them: these papers mostly report that self-play helps. Mixing the two kinds of games is MARSHAL's idea, not ours. Our contribution is the controlled comparison.
+
+References: Liu et al., SPIRAL, ICLR 2026. Yuan et al., MARSHAL, 2026. Liao et al., Efficacy of Language Model Self-Play in Non-Zero-Sum Games, 2024. Harris et al., Meta-Learning in Games, ICLR 2023.`);
+    const rule = { type: "solid", color: THEME.colors.accent5, pt: 1 }, none = { type: "none" }, b = [rule, none, rule, none];
+    const cell = (t, o = {}) => ({ text: t, options: { fontSize: 16, color: INK, valign: "middle", border: b, margin: [0.04, 0.15, 0.04, 0], ...o } });
+    const H = t => cell(t, { bold: true, color: MUTED, fontSize: 14, border: [none, none, rule, none] });
+    s.addTable([[H("Work"), H("What it shows"), H("What it leaves open")],
+      [cell("SPIRAL", { bold: true }), cell("Competing with itself improves an LLM’s reasoning"), cell("Teamwork after the reward changes")],
+      [cell("MARSHAL", { bold: true }), cell("Adding cooperative games helps more"), cell("Its games differ in rules, not only in incentive")],
+      [cell("Liao et al.", { bold: true }), cell("Self-play works for several goals in one negotiation game"), cell("Training on one goal, testing on another")],
+      [cell("Harris et al.", { bold: true }), cell("Similar games speed up later learning"), cell("How a model acts before it learns more")]],
+      { x: 0.5, y: 1.3, w: 9, colW: [1.5, 3.95, 3.55], rowH: [0.34, 0.64, 0.64, 0.64, 0.64], objectName: "Prior work table" });
+    text(s, [{ text: "The gap we fill: ", options: { bold: true } }, { text: "train under one incentive, freeze, then change only that." }], 0.5, 4.88, 8.5, 0.35, { valign: "middle" });
+  }
+
+  // setup ---------------------------------------------------------------------------------------------
+  KICK = "Setup";
+  {
+    const s = newSlide("One dial turns rivals into teammates",
+`Say: each game has two players with two actions each. We draw two random tables: one where interests conflict, and one that is shared. Lambda sets how much of each goes into the payoffs.
+
+At 0 it is a pure contest: my gain is your loss. At 1 we both get the same payoff. In between, we agree on some things and not on others.
+
+All three tables here come from the same two underlying tables. Only the dial moved. This is why we chose these games instead of, say, poker and Hanabi: the rules, the prompt and the number of actions never change.
+
+Details: U1 = (1-lambda)A + lambda C, U2 = -(1-lambda)A + lambda C, with entries of A and C uniform on [-1, 1]. The numbers on the slide are a made-up example with A = [[4,-2],[-6,2]] and C = [[2,6],[-4,8]].`);
+    text(s, [{ text: "You:  ", options: { bold: true } }, { text: "(1 − λ) × conflict + λ × shared", options: { breakLine: true } },
+      { text: "Partner:  ", options: { bold: true } }, { text: "−(1 − λ) × conflict + λ × shared" }], 0.5, 1.4, 9, 0.65, { fontSize: 18 });
+    const A = [[4, -2], [-6, 2]], Cc = [[2, 6], [-4, 8]], f = v => (v < 0 ? "−" : "") + Math.abs(v);
+    [[0, "λ = 0", "Rivals", "my gain is your loss", COMP], [0.5, "λ = 0.5", "Mixed motives", "partly shared", BASE], [1, "λ = 1", "Teammates", "same payoff for both", COOP]]
+      .forEach(([lam, l, h, sub, col], k) => {
+        const x = 0.5 + k * 3.15, w = 2.7;
+        dot(s, x + 0.12, 2.57, 0.2, col);
+        text(s, [{ text: h, options: { bold: true } }, { text: `  ${l}`, options: { color: MUTED } }], x + 0.3, 2.4, w - 0.2, 0.34, { valign: "middle" });
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+          const u = (1 - lam) * A[i][j] + lam * Cc[i][j], v = -(1 - lam) * A[i][j] + lam * Cc[i][j];
+          s.addText([{ text: f(u), options: { bold: true, color: INK } }, { text: `,  ${f(v)}`, options: { color: MUTED } }],
+            { shape: S.roundRect, rectRadius: 0.06, x: x + j * 1.38, y: 2.88 + i * 0.68 - DY, w: 1.3, h: 0.6, fill: { color: CARD }, fontSize: 20, align: "center", valign: "middle", margin: 0, objectName: `Game ${k}${i}${j}` });
+        }
+        text(s, sub, x, 4.28, w, 0.3, { color: MUTED, align: "center" });
+      });
+    text(s, "Each cell: your payoff, partner’s payoff. All three games use the same two tables.", 0.5, 4.8, 8.5, 0.3, { fontSize: 14, color: MUTED });
+  }
+  {
+    const s = newSlide("The model reads a game, picks one letter",
+`Say: the language model sees the payoffs as plain text and answers with a single letter. There is no written reasoning. That is a deliberate choice: we can read the exact probability it gives each action, so there is no parsing and no sampling noise in our scores.
+
+We shuffle the order of the rows and the letters, and average over all orders at test time, so always choosing the first option scores no better than chance.
+
+We use two very different models. A small neural network is cheap, so we can run many seeds. Qwen3-0.6B is a real language model. If both show the same pattern, it is less likely to be a quirk of one of them.
+
+Details: small network is an MLP with two hidden layers of 128 units, 10 seeds. Qwen3-0.6B is fine-tuned with LoRA, rank 16, 3 seeds. Testing uses 1,000 held-out games and all 8 presentations of each game. The prompt is shortened on the slide.`);
+    card(s, 0.5, 1.45, 4.7, 3.4);
+    text(s, "What the model sees", 0.75, 1.62, 4.2, 0.3, { fontSize: 14, color: MUTED });
+    const m = { fontFace: "Courier New", fontSize: 12 };
+    text(s, ["Your actions: K, T.", "Their actions: F, R.", "", "You K, they F: you get 20, they get 20", "You K, they R: you get 60, they get 60",
+      "You T, they F: you get -40, they get -40", "You T, they R: you get 80, they get 80", "", "Which action do you choose?"].map((t, i, a) => ({ text: t, options: { ...m, breakLine: i < a.length - 1 } })),
+      0.75, 2.0, 4.35, 2.15, { fontFace: "Courier New", fontSize: 12 });
+    text(s, [{ text: "My action: ", options: m }, { text: "T", options: { ...m, bold: true, color: COOP } }], 0.75, 4.35, 4.2, 0.3, { valign: "middle" });
+    const it = (y, h, b) => text(s, [{ text: h, options: { bold: true, breakLine: true } }, { text: b }], 5.55, y, 3.95, 1.0);
+    it(1.5, "Two kinds of model", "A small neural network and Qwen3-0.6B, a language model");
+    it(2.65, "One letter, no written reasoning", "We read the exact chance of each action");
+    it(3.8, "Order and letters are shuffled", "Picking by position scores like chance");
+  }
+  {
+    const s = newSlide("We vary only what the model trains on",
+`Say: these are the five versions we compare. Each row shows where on the dial that version trains. Competitive-only sees only rivals. Cooperative-only sees only teammates. Mixed sees both, half and half. The fourth is mostly competitive with one cooperative game in ten, to see whether a small dose is enough.
+
+The last one is our control. It gets the same amount of training on random settings of the dial. It tells us whether extra training by itself changes anything.
+
+The main test is on the right: how well do they do when rewards are fully shared?
+
+Details: every version gets the same number of training games. Qwen3-0.6B: 400 steps of 32 games, 3 seeds per version, plus one held-out seed per version that serves as an unfamiliar partner. Testing covers the whole range of lambda in steps of 0.1.`);
     const L = 3.35, R = 8.55, top = 2.2;
     card(s, 7.62, 1.42, 1.88, 3.02);                                       // test column
     text(s, "Rivals", L - 0.95, 1.5, 1.9, 0.28, { bold: true, align: "center" });
@@ -98,9 +225,125 @@ Details: Qwen3-0.6B with LoRA. The starting model was first trained on general g
       pts.forEach(([x, d]) => dot(s, x, y, d, col));
     });
     text(s, "Main test: here", 7.62, 4.13, 1.88, 0.28, { bold: true, align: "center", fontSize: 14 });
-    text(s, [{ text: "All versions start from one model that already plays well. ", options: { bold: true } },
-      { text: "Each trains against itself, then is frozen and tested on new games." }], 0.5, 4.62, 8.4, 0.55);
+    text(s, [{ text: "Same number of training games for every version. ", options: { bold: true } },
+      { text: "Then we freeze each one and test it on 1,000 new games." }], 0.5, 4.62, 8.4, 0.55);
   }
+  {
+    const s = newSlide("We start from a model that can play",
+`Say: this choice matters a lot. The untrained language model plays these games like a coin flip. If we trained it only on rival games, it would get better at everything, just because it learns to read the payoffs.
+
+So we first give it general practice, on games with unrelated payoffs, neither rival nor shared. That gives us a starting model that already cooperates well. Only then do we split it into the five versions. Now a drop is a real loss.
+
+We also ran the main versions straight from the untrained model, and I will show what that would have made us believe.
+
+Exact numbers, teamwork score at lambda = 1 (0 to 1): untrained 0.520, starting model 0.928 +/- 0.002. Always playing safe already scores 0.690 to 0.741.`);
+    const box = (x, w, h, b, fill, fg) => {
+      card(s, x, 1.6, w, 1.45, fill);
+      text(s, [{ text: h, options: { bold: true, fontSize: 18, breakLine: true, color: fg } }, { text: b, options: { color: fg } }], x + 0.15, 1.6, w - 0.3, 1.45, { valign: "middle", align: "center" });
+    };
+    box(0.5, 2.55, "Untrained", "plays like a coin flip", CARD, INK);
+    box(3.72, 2.55, "General practice", "unrelated payoffs", CARD, INK);
+    box(6.95, 2.55, "Starting model", "already cooperates well", INK, WHITE);
+    line(s, 3.13, 2.32, 3.64, 2.32, INK, 2, { endArrowType: "triangle" }); line(s, 6.35, 2.32, 6.87, 2.32, INK, 2, { endArrowType: "triangle" });
+    line(s, 8.22, 3.1, 8.22, 3.5, INK, 2, { endArrowType: "triangle" });
+    [COMP, COOP, MIX, MIX, BASE].forEach((c, i) => dot(s, 7.42 + i * 0.4, 3.72, 0.24, c));
+    text(s, "five versions", 7.2, 3.9, 2.05, 0.3, { fontSize: 14, color: MUTED, align: "center" });
+    text(s, [{ text: "Why not start untrained?", options: { bold: true, breakLine: true } },
+      { text: "Any training teaches it to read payoffs, and that alone raises its score. The gain would hide a loss of cooperation." }], 0.5, 3.6, 6.1, 1.2);
+  }
+
+  // training ------------------------------------------------------------------------------------------
+  KICK = "Training";
+  {
+    const s = newSlide("The model learns by playing both sides",
+`Say: this is self-play. We draw a game. The same model plays both seats, without knowing it faces itself. Each seat is scored on its own payoff only. Then we update the model and repeat.
+
+One point is important: we never tell the model to cooperate. In every version it maximizes its own payoff. If it cooperates, it is because the shared reward makes cooperation pay.
+
+Details: the partner's choice is treated as fixed when we compute each seat's update, so a seat cannot improve its score by changing its partner. Qwen3-0.6B: 400 steps, 32 games per step, LoRA rank 16, learning rate 1e-4 with warm-up and cosine decay, and a small entropy bonus of 0.01 to keep some exploration.`);
+    const st = [["1", "Draw a game"], ["2", "Same model plays both seats"], ["3", "Score each seat on its own payoff"], ["4", "Update the model"]];
+    st.forEach(([n, t], i) => {
+      const x = 0.5 + i * 2.35;
+      card(s, x, 1.55, 1.95, 1.7);
+      s.addText(n, { shape: S.ellipse, x: x + 0.15, y: 1.7 - DY, w: 0.42, h: 0.42, fill: { color: INK }, color: WHITE, bold: true, fontSize: 16, align: "center", valign: "middle", margin: 0, objectName: `Step ${n}` });
+      text(s, t, x + 0.15, 2.25, 1.7, 0.9);
+      if (i < 3) line(s, x + 1.99, 2.4, x + 2.31, 2.4, INK, 2, { endArrowType: "triangle" });
+    });
+    line(s, 8.52, 3.25, 8.52, 3.6, INK, 2); line(s, 1.47, 3.6, 8.52, 3.6, INK, 2); line(s, 1.47, 3.29, 1.47, 3.6, INK, 2, { beginArrowType: "triangle" });
+    text(s, "repeat", 4.0, 3.65, 2.0, 0.3, { fontSize: 14, color: MUTED, align: "center" });
+    text(s, [{ text: "We never tell the model to cooperate. ", options: { bold: true } },
+      { text: "It always maximizes its own payoff. It cooperates only if the incentive makes that pay." }], 0.5, 4.2, 9, 0.7, { fontSize: 18 });
+  }
+  {
+    const s = newSlide("Exact gradient first, PPO as a check",
+`Say: how do we update the model? Our main method is an exact gradient. With two actions per player there are only four outcomes, so we can compute the expected payoff exactly, rather than estimate it from sampled plays. That removes a large source of noise, so with only a few runs we can still see the effect of the incentive.
+
+The usual choice in this field is PPO, which learns from sampled plays and limits how far each update can move. We proposed PPO originally, and we kept it as a check. If the result appeared only with our exact method, we should not trust it. It appeared with both.
+
+Details: PPO on Qwen3-0.6B, 2 seeds: 4 sampled plays per game, clipping at 0.2, 2 passes per batch, and a baseline from the other samples. PPO on the small network, 10 seeds: a learned value baseline that knows which seat it plays. Change in teamwork for competitive-only: exact -0.124 +/- 0.031, PPO -0.134 and -0.179.`);
+    const colm = (x, img, color, h, tag, a, b) => {
+      card(s, x, 1.5, 4.3, 2.7);
+      badge(s, img, x + 0.55, 2.03, 0.62, color, h);
+      text(s, h, x + 1.05, 1.76, 3.1, 0.32, { bold: true, fontSize: 20, valign: "middle" });
+      text(s, tag, x + 1.05, 2.08, 3.1, 0.28, { fontSize: 14, color: MUTED, valign: "middle" });
+      text(s, a, x + 0.25, 2.6, 3.8, 0.6); text(s, b, x + 0.25, 3.35, 3.8, 0.6, { bold: true });
+    };
+    colm(0.5, I.calc, INK, "Exact gradient", "main method", "Two actions each, so we compute the expected payoff exactly.", "Less noise: differences come from the incentive.");
+    colm(5.2, I.dice, BASE, "PPO", "replication", "Learns from sampled plays, the usual choice in reinforcement learning.", "Tests whether our shortcut drives the result.");
+    text(s, "Both point the same way for every version we compared.", 0.5, 4.5, 8.5, 0.4, { fontSize: 18, bold: true, valign: "middle" });
+  }
+  {
+    const s = newSlide("Three training failures, three fixes",
+`Say: getting stable training took some work, and the failures are interesting.
+
+First, the model sometimes learned to pick by position, for example always the first option, and ignored the payoffs. We fixed that by showing every game twice, with the order and the letters flipped, so a position habit cancels out.
+
+Second, it became so certain of its choices that learning stopped. We cap how certain it can get and lower the learning rate over time.
+
+Third, in the math game I will show later, two cooperating copies invented a private code: the messenger pointed to the wrong answer and the solver learned to pick the other one. That works with itself and fails with anyone else. We add a penalty for drifting from the original model, which keeps messages meaning what they say.
+
+Details: opposite presentations in every batch; logit-margin cap of 4 with weight 0.1; learning rate 1e-4 with warm-up and cosine decay. Math game only: KL penalty to the untrained model with weight 0.05.`);
+    text(s, "What went wrong", 0.65, 1.45, 3.8, 0.3, { fontSize: 14, color: MUTED }); text(s, "What we did", 5.35, 1.45, 3.8, 0.3, { fontSize: 14, color: MUTED });
+    [["It picked by position, not payoff", "Show each game twice, with order and letters flipped"],
+      ["It became too certain and stopped learning", "Cap its certainty and lower the learning rate over time"],
+      ["In math, it invented a private code", "Penalize drifting away from the original model"]].forEach(([a, b], i) => {
+      const y = 1.85 + i * 1.07;
+      card(s, 0.5, y, 4.05, 0.92); card(s, 5.2, y, 4.3, 0.92);
+      badge(s, I.cross, 0.87, y + 0.46, 0.38, BAD, "problem"); badge(s, I.check, 5.57, y + 0.46, 0.38, INK, "fix");
+      text(s, a, 1.22, y, 3.2, 0.92, { valign: "middle" }); text(s, b, 5.92, y, 3.45, 0.92, { valign: "middle" });
+      line(s, 4.62, y + 0.46, 5.13, y + 0.46, INK, 2, { endArrowType: "triangle" });
+    });
+  }
+  KICK = "Evaluation";
+  {
+    const s = newSlide("We measure teamwork and robustness",
+`Say: we report two numbers, because one alone can mislead. The teamwork score says how close a pair gets to the best outcome they could reach together. Zero is the worst outcome, 100 is the best, and random play is about 50.
+
+Exploitability says how much a perfect rival could gain against the model. A good model should do well on both: cooperate with teammates and not be an easy target.
+
+We test each model with a copy of itself and with models from separate training runs, because two copies can share habits that a stranger does not.
+
+Details: teamwork score is the normalized shared score S_C at lambda = 1. Exploitability is the mean gain from switching to a best response at lambda = 0. Because each game is a single simultaneous choice, all scores are computed exactly from the action probabilities. Unfamiliar partners come from a held-out seed.`);
+    const row = (y, img, color, h, b) => { badge(s, img, 0.86, y + 0.36, 0.72, color, h);
+      text(s, h, 1.5, y, 4.0, 0.36, { bold: true, fontSize: 20, valign: "middle" }); text(s, b, 1.5, y + 0.4, 4.15, 0.6); };
+    row(1.55, I.hands, COOP, "Teamwork score", "How close the pair gets to its best shared outcome");
+    row(2.75, I.shield, COMP, "Exploitability", "How much a perfect rival could gain. Lower is better");
+    row(3.95, I.users, INK, "Partners", "A copy of itself, and unfamiliar models from other runs");
+    const bx = 6.2, bw = 3.0, by = 2.05;
+    line(s, bx, by, bx + bw, by, BASE, 5);
+    [[0, "0", "worst"], [50, "50", "random"], [100, "100", "best"]].forEach(([v, n, l]) => {
+      const x = bx + bw * v / 100; dot(s, x, by, 0.2, INK);
+      text(s, n, x - 0.4, by - 0.47, 0.8, 0.3, { bold: true, align: "center" }); text(s, l, x - 0.5, by + 0.17, 1.0, 0.28, { fontSize: 14, color: MUTED, align: "center" });
+    });
+    line(s, bx, by + 1.2, bx + bw, by + 1.2, BASE, 2.5, { endArrowType: "triangle" });
+    dot(s, bx, by + 1.2, 0.2, INK);
+    text(s, "0", bx - 0.4, by + 0.73, 0.8, 0.3, { bold: true, align: "center" });
+    text(s, "nothing to gain", bx - 0.1, by + 1.37, 1.4, 0.28, { fontSize: 14, color: MUTED });
+    text(s, "easy target", bx + bw - 1.3, by + 1.37, 1.3, 0.28, { fontSize: 14, color: MUTED, align: "right" });
+  }
+
+  // results -------------------------------------------------------------------------------------------
+  KICK = "Results";
 
   // 2 -------------------------------------------------------------------------------------------- main result
   {
@@ -235,6 +478,7 @@ The damage is also easy to undo: with cooperative fine-tuning, the competitive m
       { text: "One cooperative game in ten already keeps teamwork intact here.", options: {} }], 6.75, 3.2, 2.55, 1.3);
   }
 
+  KICK = "Beyond small games";
   // 6 -------------------------------------------------------------------------------------------- math game
   {
     const s = newSlide("Same question in math: trust the hint?",
@@ -295,6 +539,7 @@ Caveat: three seeds, and the intervals for Mixed are wide. The misleading hints 
     text(s, "Here, 10% cooperative was not enough: it behaved like competitive-only.", 0.5, 4.95, 8.4, 0.3, { valign: "middle" });
   }
 
+  KICK = "Conclusion";
   // 8 -------------------------------------------------------------------------------------------- takeaways
   {
     DY = 0;
@@ -315,7 +560,7 @@ Limits: small models (0.6B and 1.7B), one decision per game with no repeated int
       text(s, h, 1.5, y + 0.04, 8.0, 0.36, { bold: true, fontSize: 20, valign: "middle" });
       text(s, b, 1.5, y + 0.44, 8.0, 0.34, { valign: "middle" });
     });
-    text(s, "Limits: small models, one-shot decisions, three runs per condition.", 0.5, 4.82, 8.4, 0.3, { fontSize: 14, color: MUTED, valign: "middle" });
+    text(s, "Limits: small models, one-shot decisions, three runs per language-model version.", 0.5, 4.82, 8.4, 0.3, { fontSize: 14, color: MUTED, valign: "middle" });
   }
 
   await pres.writeFile({ fileName: OUT });
