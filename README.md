@@ -213,6 +213,8 @@ Next: the write-up (Overleaf is not edited from this repo). Possible further ste
     data/                GSM8K (public) and the hint-game items built from it
     figs/                all figures
     paper/tables/        LaTeX tables for the report (generated; \input them in Overleaf)
+    slides/              experiment slides for the talk: experiments.pptx (8 slides, exact numbers in the speaker notes)
+                         and build_slides.js, which generates it
 
 Not in the repo: the LoRA adapters (about 6 GB) and the small-net per-run tables (113 MB). Every LLM number can be re-derived from what is here; for the small net, the stored evaluation outputs reproduce its summary tables, but re-running its evaluation or partner sweep needs the per-run tables (on the cluster, or regenerate them with `code/smallnet.py`). The adapters are needed only to continue training.
 
