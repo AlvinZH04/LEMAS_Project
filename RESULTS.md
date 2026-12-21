@@ -1,11 +1,11 @@
-# From Competition to Coordination — results (working draft, updated 2026-12-17)
+# From Competition to Coordination — results
 
-Code: `code/` (git repo `lemas_project`). Plan: `planning/EXPERIMENT_PLAN_2026-12-15.md`. Overleaf clone: `overleaf/` (untouched).
+Code: `code/`. Overview: [`README.md`](README.md).
 All numbers below come from `runs/*/_eval*/summary.md`, and for the math hint game from `runs/hint_*/q17/TABLES.md` and the other files named in its section (mean over seeds ± 95% t-interval half-width; Δ = paired by seed vs the base).
 
 ## Setup actually run
 
-- Games (Overleaf Eq. 2): A, C ~ U[-1,1]^{2x2}; U1 = (1-λ)A + λC, U2 = -(1-λ)A + λC. Test set: 1,000 fixed pairs
+- Games: A, C ~ U[-1,1]^{2x2}; U1 = (1-λ)A + λC, U2 = -(1-λ)A + λC. Test set: 1,000 fixed pairs
   (seed 20261216), validation 1,000 (seed 20261217), evaluated at λ = 0, 0.1, …, 1.
 - Policies see the game from their own perspective (rows = my actions; the column player sees the transpose), with row order,
   column order and action labels randomized in training and **averaged exactly over all orders at evaluation**.
@@ -20,7 +20,7 @@ All numbers below come from `runs/*/_eval*/summary.md`, and for the math hint ga
 - Training signals: **exact** (each player ascends its exact expected payoff with the partner's probabilities held fixed;
   zero-variance policy gradient + entropy bonus) and **PPO** (one sampled joint action per game, value baseline with a seat
   flag, clipped surrogate). Both reported.
-- S_C = normalized shared-component score (Overleaf Eq. 3): 0 = worst joint cell of C, 1 = best.
+- S_C = normalized shared-component score: 0 = worst joint cell of C, 1 = best.
 
 ## Why a competent base is needed (analytic, `planning/game_family.py`)
 
@@ -108,7 +108,7 @@ Figures: `figs/smallnet_{gs,random}_{exact,ppo}/fig1..fig5`.
      to 0.1×, plus a **logit-margin cap**: loss += 0.1 · mean(relu(|logit_a − logit_b| − 4)²), which keeps every per-prompt
      choice at p ≤ ~0.98 so the gradient never vanishes. At step 100 (validation, 200 games), all four v2 GS bases reach S_C@1
      .93–.95 (v1: .80–.89) with first-listed ≈ .5 and sharpness ≈ .93; v2 raw Cooperative s1 reaches .97 (v1: collapsed).
-     All reported LLM numbers use v2 (`runs/llm_v2`); v1 runs stay in `runs/llm_v1` as a record.
+     All reported LLM numbers use v2 (`runs/llm_v2`); v1 runs are not reported and not stored in this repo.
 - Budget: 400 steps × 32 games (× 2 presentations × 2 seats) per condition; LoRA r=16 on all linear layers.
 - Runs (all finished 2026-12-16; 47 trained runs in `runs/llm_v2`): raw lineage (Base = untrained;
   Competitive/Cooperative/Mixed/Uniform-λ × seeds 0,1,2,10 = 16), general-sum lineage (GS LoRA stage 400 steps
@@ -534,7 +534,7 @@ $PY code/analysis.py --eval runs/smallnet_v1/_eval_exact            # -> summary
 OMP_NUM_THREADS=1 $PY code/adapt_smallnet.py --src runs/smallnet_v1/gs_exact --out runs/smallnet_adapt/gs_exact
 python3 code/adapt_table.py runs/smallnet_adapt/gs_exact
 # LLM (GPU): one job packs several runs on one GPU; specs/ hold one llm.py call per line
-code/submit_pack.sh specs/raw_s0.txt       # see specs/*.txt for every run of the study
+code/submit_pack.sh specs/v2_raw_s0.txt    # see specs/*.txt for every reported run
 code/llm_eval_all.sh runs/llm_v2            # evaluate + summarize + figures for all three lineages
 /weka/projects/dkhasha1/bzhang90/envs/hf-review-cpu/bin/python code/llm_report.py runs/llm_v2/_eval  # write-up tables
 python3 code/partner_sweep.py --root runs/llm_v2 --eval_seeds 0-2 --out runs/llm_v2/_partner_sweep          # partner sweep (CPU, seconds)
