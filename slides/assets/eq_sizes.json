@@ -1,0 +1,97 @@
+{
+ "game": {
+  "w": 101.63,
+  "h": 28.89,
+  "tex": "\\begin{aligned}U_1&=\\phantom{-}(1-\\lambda)\\,A+\\lambda\\,C\\\\ U_2&=-(1-\\lambda)\\,A+\\lambda\\,C\\end{aligned}"
+ },
+ "prior": {
+  "w": 159.52,
+  "h": 12.31,
+  "tex": "A_{ij},\\,C_{ij}\\sim\\mathrm{Unif}[-1,1],\\qquad \\lambda\\in[0,1]"
+ },
+ "policy": {
+  "w": 98.53,
+  "h": 23.01,
+  "tex": "\\pi_\\theta(a\\mid U)=\\frac{e^{z_a}}{e^{z_a}+e^{z_{a'}}}"
+ },
+ "payoff": {
+  "w": 153.31,
+  "h": 26.79,
+  "tex": "u_i(\\pi_1,\\pi_2)=\\sum_{a,b}\\pi_1(a)\\,\\pi_2(b)\\,U_i(a,b)"
+ },
+ "objective": {
+  "w": 157.02,
+  "h": 13.95,
+  "tex": "J(\\theta)=\\mathbb{E}_{U}\\big[\\,u_1(\\pi_\\theta,\\bar\\pi_\\theta)+u_2(\\bar\\pi_\\theta,\\pi_\\theta)\\,\\big]"
+ },
+ "exact": {
+  "w": 166.55,
+  "h": 25.43,
+  "tex": "\\nabla_\\theta u_1=\\sum_{a}\\nabla_\\theta\\,\\pi_\\theta(a)\\sum_{b}\\bar\\pi_\\theta(b)\\,U_1(a,b)"
+ },
+ "ppo": {
+  "w": 173.68,
+  "h": 19.04,
+  "tex": "\\max_\\theta\\ \\mathbb{E}\\big[\\min\\big(r\\,\\hat\\delta,\\ \\mathrm{clip}(r,1-\\epsilon,1+\\epsilon)\\,\\hat\\delta\\big)\\big]"
+ },
+ "ppo_def": {
+  "w": 194.4,
+  "h": 14.03,
+  "tex": "r=\\pi_\\theta(a)\\,/\\,\\pi_{\\mathrm{old}}(a),\\qquad \\hat\\delta=\\text{payoff}-\\text{average}"
+ },
+ "loss": {
+  "w": 283.78,
+  "h": 14.09,
+  "tex": "\\mathcal{L}(\\theta)=-J(\\theta)-\\alpha\\,\\mathcal{H}(\\pi_\\theta)+\\mu\\,\\mathbb{E}\\big[(|z_a-z_{a'}|-c)_+^2\\big]+\\beta\\,\\mathrm{KL}(\\pi_\\theta\\,\\|\\,\\pi_0)"
+ },
+ "t_payoff": {
+  "w": 28.93,
+  "h": 11.96,
+  "tex": "-J(\\theta)"
+ },
+ "t_entropy": {
+  "w": 44.26,
+  "h": 11.96,
+  "tex": "-\\alpha\\,\\mathcal{H}(\\pi_\\theta)"
+ },
+ "t_margin": {
+  "w": 72.15,
+  "h": 13.89,
+  "tex": "(|z_a-z_{a'}|-c)_+^2"
+ },
+ "t_kl": {
+  "w": 52.35,
+  "h": 11.96,
+  "tex": "\\mathrm{KL}(\\pi_\\theta\\,\\|\\,\\pi_0)"
+ },
+ "sc": {
+  "w": 133.76,
+  "h": 23.87,
+  "tex": "S_C=\\frac{\\mathbb{E}_{\\pi_1,\\pi_2}[\\,C(a,b)\\,]-\\min C}{\\max C-\\min C}"
+ },
+ "expl": {
+  "w": 144.92,
+  "h": 16.44,
+  "tex": "d_i=\\max_{a}\\,u_i(a,\\pi_{-i})-u_i(\\pi_i,\\pi_{-i})"
+ },
+ "safe": {
+  "w": 123.47,
+  "h": 18.45,
+  "tex": "a^{\\mathrm{safe}}=\\arg\\max_{a}\\,\\min_{b}\\,U_i(a,b)"
+ },
+ "coop": {
+  "w": 113.23,
+  "h": 18.32,
+  "tex": "(a^{*},b^{*})=\\arg\\max_{a,b}\\,C(a,b)"
+ },
+ "math_p": {
+  "w": 113.51,
+  "h": 11.96,
+  "tex": "P=m\\,s_{\\mathrm{true}}+(1-m)\\,s_{\\mathrm{lie}}"
+ },
+ "math_u": {
+  "w": 145.62,
+  "h": 28.89,
+  "tex": "\\begin{aligned}u_{\\mathrm{solver}}&=P\\\\ u_{\\mathrm{messenger}}&=\\lambda P+(1-\\lambda)(1-P)\\end{aligned}"
+ }
+}
