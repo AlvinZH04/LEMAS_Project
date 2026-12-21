@@ -554,8 +554,8 @@ Details: Qwen3-1.7B, GSM8K, the same model plays both roles, both are told the i
     line(s, 3.9, 2.38, 6.1, 2.38, INK, 2, { endArrowType: "triangle" });
     text(s, "grade-school math, answer A or B", 4.05, 2.55, 1.9, 0.5, { fontSize: 14, color: MUTED, align: "center" });
     const row = (y, a, b) => { text(s, a, 0.5, y, 1.45, 0.3, { bold: true, valign: "middle" }); text(s, b, 1.95, y, 3.3, 0.3, { valign: "middle" }); };
-    row(3.5, "Rivals", "messenger wants a wrong answer");
-    row(3.85, "Teammates", "both want the right answer");
+    row(3.5, "Rivals", "messenger wants it wrong");
+    row(3.85, "Teammates", "both want it right");
     row(4.35, "Safe", "trust your own work");
     row(4.7, "Cooperative", "follow a good hint");
     card(s, 5.4, 3.45, 4.1, 1.65);
